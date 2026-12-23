@@ -3,7 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CloudVideo — Quản lý & Upload Video Cloudinary</title>
+    <title>CloudVideo Sync — Đồng bộ Video Cloudinary</title>
+    <link rel="icon" type="image/png" href="/icon.png" />
+    <link rel="apple-touch-icon" href="/icon.png" />
     <script src="https://cdn.tailwindcss.com/3.4.17"></script>
     <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
     <style>
@@ -62,7 +64,7 @@
         }
       }
       .animate-fade-up {
-        animation: fadeUp 0.22s ease-out forwards;
+        animation: fadeUp 0.2s ease-out forwards;
       }
     </style>
   </head>
@@ -89,10 +91,10 @@
             <div
               class="font-bold text-slate-900 text-sm sm:text-base tracking-tight"
             >
-              CloudVideo
+              CloudVideo Sync
             </div>
             <div class="text-[11px] text-slate-500 hidden sm:block">
-              Cloudinary Video Vault
+              Tự đồng bộ Điện thoại & Máy tính
             </div>
           </div>
         </div>
@@ -124,18 +126,20 @@
       <!-- Right Actions -->
       <div class="flex items-center gap-2 shrink-0">
         <button
-          id="openSettingsHeaderBtn"
-          class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border transition"
+          id="syncBtn"
+          class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition"
+          title="Đồng bộ lại thư mục & video từ Cloudinary"
         >
-          <span
-            id="cloudStatusDot"
-            class="w-2 h-2 rounded-full bg-amber-500"
-          ></span>
-          <span id="cloudStatusText" class="hidden sm:inline"
-            >Chưa kết nối Cloudinary</span
-          >
-          <i data-lucide="settings" class="w-4 h-4 text-slate-500"></i>
+          <i id="syncIcon" data-lucide="refresh-cw" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Đồng bộ</span>
         </button>
+        <div
+          id="statusPill"
+          class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-slate-200 bg-slate-50 text-slate-600"
+        >
+          <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span id="statusText" class="hidden md:inline">Đang kiểm tra...</span>
+        </div>
       </div>
     </header>
 
@@ -157,10 +161,10 @@
             <div class="flex items-center justify-between px-2 mb-2">
               <span
                 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400"
-                >Thư mục</span
+                >Thư mục Cloudinary</span
               >
               <span id="totalFoldersCount" class="text-[11px] text-slate-400"
-                >2</span
+                >0</span
               >
             </div>
             <nav id="folderList" class="space-y-1"></nav>
@@ -188,20 +192,6 @@
                 >0</span
               >
             </button>
-            <button
-              id="openBackupBtn"
-              class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition"
-            >
-              <i data-lucide="database" class="w-4 h-4"></i>
-              <span>Sao lưu / Khôi phục</span>
-            </button>
-            <button
-              id="openSettingsSideBtn"
-              class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition"
-            >
-              <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
-              <span>Cài đặt Cloudinary</span>
-            </button>
           </div>
         </div>
 
@@ -216,12 +206,8 @@
               <span>Tổng đã lưu</span>
               <span id="sidebarTotalSize">0 MB</span>
             </div>
-            <div class="text-[11px] text-slate-500">
-              Video dùng
-              <code class="px-1 py-0.5 bg-slate-200/70 rounded text-[10px]"
-                >preload="none"</code
-              >
-              để tiết kiệm băng thông.
+            <div id="lastSyncedText" class="text-[11px] text-slate-500">
+              Chưa đồng bộ
             </div>
           </div>
         </div>
@@ -229,6 +215,21 @@
 
       <!-- Main Content -->
       <main class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
+        <!-- Setup Warning Banner -->
+        <div
+          id="envWarningBanner"
+          class="hidden mb-5 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm space-y-2"
+        >
+          <div class="flex items-start gap-2.5 font-semibold">
+            <i
+              data-lucide="alert-triangle"
+              class="w-4 h-4 shrink-0 mt-0.5 text-amber-600"
+            ></i>
+            <span>Chưa cấu hình biến môi trường Cloudinary trên Vercel</span>
+          </div>
+          <p id="envWarningText" class="text-amber-800 leading-relaxed"></p>
+        </div>
+
         <!-- Folder Header -->
         <div
           class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5"
@@ -245,7 +246,7 @@
                   id="activeFolderName"
                   class="text-xl sm:text-2xl font-bold text-slate-900 truncate"
                 >
-                  Video hài
+                  Tất cả video
                 </h1>
                 <span
                   id="activeFolderBadge"
@@ -256,9 +257,7 @@
               <p
                 id="activeFolderPath"
                 class="text-xs text-slate-500 truncate mt-0.5"
-              >
-                Thư mục Cloudinary: video-hai
-              </p>
+              ></p>
             </div>
           </div>
 
@@ -266,7 +265,7 @@
             <button
               id="renameFolderBtn"
               class="hidden items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-blue-600 hover:border-blue-200 hover:bg-blue-50 text-xs sm:text-sm font-medium transition"
-              title="Sửa tên thư mục này"
+              title="Sửa tên hiển thị của thư mục"
             >
               <i data-lucide="pencil" class="w-4 h-4"></i>
               <span class="hidden sm:inline">Sửa tên</span>
@@ -274,14 +273,14 @@
             <button
               id="deleteFolderBtn"
               class="hidden items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-red-600 hover:border-red-200 hover:bg-red-50 text-xs sm:text-sm font-medium transition"
-              title="Xóa thư mục này"
+              title="Xóa thư mục rỗng trên Cloudinary"
             >
               <i data-lucide="trash-2" class="w-4 h-4"></i>
               <span class="hidden sm:inline">Xóa</span>
             </button>
             <button
               id="quickSwitchUploadBtn"
-              class="flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium shadow-sm transition"
+              class="hidden items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium shadow-sm transition"
             >
               <i data-lucide="upload-cloud" class="w-4 h-4"></i>
               <span>Tải video lên</span>
@@ -289,10 +288,10 @@
           </div>
         </div>
 
-        <!-- Tab Switcher (Tải lên / Đã lưu) -->
+        <!-- Tab Switcher -->
         <div
           id="tabBar"
-          class="flex items-center gap-6 border-b border-slate-200 mb-6"
+          class="hidden flex items-center gap-6 border-b border-slate-200 mb-6"
         >
           <button
             id="tabUploadBtn"
@@ -320,32 +319,6 @@
           id="uploadView"
           class="hidden max-w-2xl mx-auto animate-fade-up"
         >
-          <!-- Cloudinary Not Configured Banner -->
-          <div
-            id="cloudinaryWarningBanner"
-            class="hidden mb-4 p-3.5 rounded-xl bg-amber-50 border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-          >
-            <div
-              class="flex items-start gap-2.5 text-xs sm:text-sm text-amber-800"
-            >
-              <i
-                data-lucide="alert-circle"
-                class="w-4 h-4 shrink-0 mt-0.5 text-amber-600"
-              ></i>
-              <span
-                >Chưa nhập <strong>Cloud Name</strong> &
-                <strong>Upload Preset</strong>. Bạn vẫn có thể chọn video để xem
-                thử cục bộ hoặc kết nối Cloudinary để lưu lên mây.</span
-              >
-            </div>
-            <button
-              id="bannerSettingsBtn"
-              class="shrink-0 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium transition"
-            >
-              Cài đặt ngay
-            </button>
-          </div>
-
           <div
             class="bg-white rounded-2xl border border-slate-200/90 card-shadow p-5 sm:p-7 space-y-5"
           >
@@ -377,7 +350,6 @@
                 </div>
               </div>
 
-              <!-- Selected File Preview -->
               <div id="dropzoneSelected" class="hidden text-left space-y-4">
                 <div
                   class="flex items-center justify-between gap-3 bg-white border border-blue-100 rounded-xl p-3"
@@ -431,20 +403,19 @@
               </div>
             </div>
 
-            <!-- Title Input (Auto-filled from filename) -->
+            <!-- Title Input -->
             <div class="space-y-2">
               <div class="flex items-center justify-between gap-2">
                 <label
                   for="titleInput"
                   class="text-sm font-semibold text-slate-800"
-                  >Tiêu đề video (dùng để copy)</label
+                  >Tiêu đề video (tự đồng bộ mọi máy)</label
                 >
                 <div class="flex items-center gap-2">
                   <button
                     id="cleanTitleBtn"
                     type="button"
                     class="text-xs text-slate-500 hover:text-blue-600 font-medium transition hidden"
-                    title="Thay dấu gạch dưới/gạch ngang thành khoảng trắng"
                   >
                     Bỏ dấu _ / -
                   </button>
@@ -463,14 +434,10 @@
                 placeholder="Chọn video để tự động điền tên file, hoặc tự gõ tiêu đề tại đây..."
                 class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none resize-none transition"
               ></textarea>
-              <p class="text-[11px] text-slate-500">
-                Tự động lấy tên file (bỏ đuôi .mp4/.mov) và cho phép sửa thoải
-                mái trước khi lưu.
-              </p>
 
               <!-- Auto-append Hashtags Option -->
               <div
-                class="mt-2.5 rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2.5"
+                class="mt-2 rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2.5"
               >
                 <div class="flex items-center justify-between gap-3">
                   <label
@@ -493,25 +460,22 @@
                     id="applyHashtagNowBtn"
                     type="button"
                     class="text-xs font-medium text-blue-600 hover:text-blue-700 hover:underline shrink-0"
-                    title="Chèn hashtag trực tiếp vào ô tiêu đề phía trên"
                   >
                     Chèn ngay
                   </button>
                 </div>
-                <div id="autoHashtagBody" class="space-y-1.5">
-                  <input
-                    id="autoHashtagInput"
-                    type="text"
-                    placeholder="#cat #cats #meme #memes #catmeme #memecat"
-                    class="w-full px-3 py-2 text-xs sm:text-sm rounded-lg bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition"
-                  />
-                  <div
-                    id="hashtagPreviewWrap"
-                    class="hidden text-[11px] text-slate-600 bg-blue-50/70 border border-blue-100 rounded-lg px-2.5 py-1.5 break-words"
-                  >
-                    <span class="font-semibold text-blue-700">Khi lưu:</span>
-                    <span id="hashtagPreviewText"></span>
-                  </div>
+                <input
+                  id="autoHashtagInput"
+                  type="text"
+                  placeholder="#cat #cats #meme #memes #catmeme #memecat"
+                  class="w-full px-3 py-2 text-xs sm:text-sm rounded-lg bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition"
+                />
+                <div
+                  id="hashtagPreviewWrap"
+                  class="hidden text-[11px] text-slate-600 bg-blue-50/70 border border-blue-100 rounded-lg px-2.5 py-1.5 break-words"
+                >
+                  <span class="font-semibold text-blue-700">Khi lưu:</span>
+                  <span id="hashtagPreviewText"></span>
                 </div>
               </div>
             </div>
@@ -533,7 +497,6 @@
               </div>
             </div>
 
-            <!-- Error Box -->
             <div
               id="uploadErrorBox"
               class="hidden text-xs sm:text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5 flex items-start gap-2"
@@ -542,31 +505,20 @@
               <span id="uploadErrorMsg"></span>
             </div>
 
-            <!-- Action Buttons -->
-            <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
-              <button
-                id="saveToCloudBtn"
-                type="button"
-                class="flex-1 flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold text-sm shadow-sm transition"
-              >
-                <i data-lucide="cloud-upload" class="w-4 h-4"></i>
-                <span id="saveBtnText">Lưu video vào Cloudinary</span>
-              </button>
-              <button
-                id="saveLocalPreviewBtn"
-                type="button"
-                class="hidden sm:w-auto flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-sm transition"
-                title="Lưu tạm trong phiên hiện tại để thử giao diện thẻ"
-              >
-                <i data-lucide="eye" class="w-4 h-4"></i>
-                <span>Lưu thử cục bộ</span>
-              </button>
-            </div>
+            <button
+              id="saveToCloudBtn"
+              type="button"
+              class="w-full flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold text-sm shadow-sm transition"
+            >
+              <i data-lucide="cloud-upload" class="w-4 h-4"></i>
+              <span>Lưu & Đồng bộ lên Cloudinary</span>
+            </button>
             <p class="text-center text-xs text-slate-500">
               Video sẽ được lưu vào thư mục
-              <strong id="uploadTargetFolderLabel" class="text-slate-700"
-                >"Video hài"</strong
-              >
+              <strong
+                id="uploadTargetFolderLabel"
+                class="text-slate-700"
+              ></strong>
             </p>
           </div>
         </section>
@@ -577,6 +529,19 @@
             id="videoGrid"
             class="grid grid-cols-1 md:grid-cols-2 gap-6"
           ></div>
+
+          <!-- Loading Skeleton -->
+          <div
+            id="loadingState"
+            class="hidden text-center py-16 px-4 bg-white rounded-2xl border border-slate-200/80"
+          >
+            <div
+              class="w-10 h-10 mx-auto border-4 border-blue-100 border-t-blue-600 rounded-full animate-spin mb-3"
+            ></div>
+            <p class="text-sm font-medium text-slate-600">
+              Đang đồng bộ thư mục & video từ Cloudinary...
+            </p>
+          </div>
 
           <!-- Empty State -->
           <div
@@ -589,10 +554,11 @@
               <i data-lucide="video-off" class="w-7 h-7"></i>
             </div>
             <h3 class="text-base font-semibold text-slate-800">
-              Chưa có video nào trong thư mục này
+              Chưa có video nào
             </h3>
             <p class="text-sm text-slate-500 mt-1 mb-5">
-              Bấm tải video lên để tạo thẻ video kèm tiêu đề copy nhanh.
+              Tải video lên thư mục hoặc bấm Đồng bộ để kéo video mới nhất từ
+              Cloudinary.
             </p>
             <button
               id="emptyUploadBtn"
@@ -615,7 +581,9 @@
         class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md p-6 animate-fade-up"
       >
         <div class="flex items-center justify-between mb-4">
-          <h2 class="text-lg font-bold text-slate-900">Tạo thư mục mới</h2>
+          <h2 class="text-lg font-bold text-slate-900">
+            Tạo thư mục trên Cloudinary
+          </h2>
           <button
             data-close-modal="createFolderModal"
             class="p-1 rounded-lg text-slate-400 hover:bg-slate-100"
@@ -634,7 +602,7 @@
               id="newFolderNameInput"
               type="text"
               required
-              placeholder="Ví dụ: Video mèo, Review phim..."
+              placeholder="Ví dụ: Video tu tiên, Video nhạc..."
               class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none"
             />
           </div>
@@ -647,12 +615,9 @@
             <input
               id="newFolderSlugInput"
               type="text"
-              placeholder="video-meo"
+              placeholder="video-tu-tien"
               class="w-full px-3.5 py-2.5 text-sm font-mono bg-slate-50 rounded-xl border border-slate-200 focus:border-blue-500 outline-none"
             />
-            <p class="text-[11px] text-slate-500 mt-1">
-              Tự tạo không dấu để tương thích gọn với Cloudinary folder.
-            </p>
           </div>
           <div class="flex justify-end gap-2 pt-2">
             <button
@@ -663,6 +628,7 @@
               Hủy
             </button>
             <button
+              id="createFolderSubmitBtn"
               type="submit"
               class="px-4 py-2 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white"
             >
@@ -695,34 +661,21 @@
             <label
               for="renameFolderNameInput"
               class="block text-sm font-medium text-slate-700 mb-1.5"
-              >Tên thư mục mới</label
+              >Tên hiển thị mới</label
             >
             <input
               id="renameFolderNameInput"
               type="text"
               required
-              placeholder="Nhập tên thư mục mới..."
+              placeholder="Nhập tên thư mục..."
               class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none"
             />
-          </div>
-          <div>
-            <label
-              for="renameFolderSlugInput"
-              class="block text-sm font-medium text-slate-700 mb-1.5"
-              >Đường dẫn trên Cloudinary</label
-            >
-            <input
-              id="renameFolderSlugInput"
-              type="text"
-              placeholder="thu-muc-moi"
-              class="w-full px-3.5 py-2.5 text-sm font-mono bg-slate-50 rounded-xl border border-slate-200 focus:border-blue-500 outline-none"
-            />
-            <p class="text-[11px] text-slate-500 mt-1">
-              Áp dụng cho video tải lên mới; các thẻ video đã lưu trong thư mục
-              vẫn giữ nguyên.
+            <p class="text-[11px] text-slate-500 mt-1.5">
+              Đổi tên hiển thị trên giao diện mà không làm hỏng đường dẫn video
+              trên Cloudinary.
             </p>
           </div>
-          <div class="flex justify-end gap-2 pt-2">
+          <div class="flex justify-end gap-2 pt-1">
             <button
               type="button"
               data-close-modal="renameFolderModal"
@@ -736,129 +689,6 @@
             >
               Lưu tên mới
             </button>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- MODAL: CLOUDINARY SETTINGS -->
-    <div
-      id="settingsModal"
-      class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[1px]"
-    >
-      <div
-        class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg p-6 animate-fade-up max-h-[90vh] overflow-y-auto scrollbar-thin"
-      >
-        <div class="flex items-center justify-between mb-4">
-          <div class="flex items-center gap-2.5">
-            <div
-              class="w-9 h-9 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center"
-            >
-              <i data-lucide="cloud" class="w-5 h-5"></i>
-            </div>
-            <h2 class="text-lg font-bold text-slate-900">Cài đặt Cloudinary</h2>
-          </div>
-          <button
-            data-close-modal="settingsModal"
-            class="p-1 rounded-lg text-slate-400 hover:bg-slate-100"
-          >
-            <i data-lucide="x" class="w-5 h-5"></i>
-          </button>
-        </div>
-
-        <form id="settingsForm" class="space-y-4">
-          <div>
-            <label
-              for="cloudNameInput"
-              class="block text-sm font-medium text-slate-700 mb-1"
-              >Cloud Name <span class="text-red-500">*</span></label
-            >
-            <input
-              id="cloudNameInput"
-              type="text"
-              placeholder="Ví dụ: dxyz123abc"
-              class="w-full px-3.5 py-2.5 text-sm font-mono rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none"
-            />
-          </div>
-          <div>
-            <label
-              for="uploadPresetInput"
-              class="block text-sm font-medium text-slate-700 mb-1"
-              >Unsigned Upload Preset <span class="text-red-500">*</span></label
-            >
-            <input
-              id="uploadPresetInput"
-              type="text"
-              placeholder="Ví dụ: video_unsigned"
-              class="w-full px-3.5 py-2.5 text-sm font-mono rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none"
-            />
-          </div>
-          <div>
-            <label
-              for="rootFolderInput"
-              class="block text-sm font-medium text-slate-700 mb-1"
-              >Thư mục gốc (tùy chọn)</label
-            >
-            <input
-              id="rootFolderInput"
-              type="text"
-              placeholder="Ví dụ: my-videos"
-              class="w-full px-3.5 py-2.5 text-sm font-mono rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none"
-            />
-            <p class="text-[11px] text-slate-500 mt-1">
-              Nếu điền, video sẽ được gom vào
-              <code>&lt;thư mục gốc&gt;/video-hai</code>.
-            </p>
-          </div>
-
-          <div
-            class="rounded-xl bg-blue-50/70 border border-blue-100 p-3.5 text-xs text-slate-700 space-y-1.5"
-          >
-            <p class="font-semibold text-blue-900">
-              Cách lấy thông số trên Cloudinary (1 phút):
-            </p>
-            <ol class="list-decimal list-inside space-y-1 text-slate-600">
-              <li>
-                Vào trang Dashboard của Cloudinary để copy
-                <strong>Cloud Name</strong>.
-              </li>
-              <li>
-                Mở
-                <strong
-                  >Settings → Upload → Upload presets → Add upload
-                  preset</strong
-                >.
-              </li>
-              <li>
-                Chọn <strong>Signing Mode: Unsigned</strong>, lưu lại rồi dán
-                tên preset vào ô trên.
-              </li>
-            </ol>
-          </div>
-
-          <div class="flex items-center justify-between pt-2">
-            <button
-              type="button"
-              id="clearCloudinaryConfigBtn"
-              class="text-xs font-medium text-red-600 hover:underline"
-            >
-              Xóa cấu hình
-            </button>
-            <div class="flex gap-2">
-              <button
-                type="button"
-                data-close-modal="settingsModal"
-                class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100"
-              >
-                Đóng
-              </button>
-              <button
-                type="submit"
-                class="px-4 py-2 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white"
-              >
-                Lưu cài đặt
-              </button>
-            </div>
           </div>
         </form>
       </div>
@@ -888,6 +718,55 @@
             required
             class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none resize-none"
           ></textarea>
+
+          <!-- Auto-append Hashtags Option (Synced with Upload tab) -->
+          <div
+            class="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2.5"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <label
+                for="editAutoHashtagToggle"
+                class="flex items-center gap-2.5 cursor-pointer select-none"
+              >
+                <input
+                  id="editAutoHashtagToggle"
+                  type="checkbox"
+                  class="sr-only peer"
+                />
+                <div
+                  class="relative w-9 h-5 bg-slate-300 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-200 rounded-full peer peer-checked:bg-blue-600 after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"
+                ></div>
+                <span class="text-xs sm:text-sm font-medium text-slate-800"
+                  >Tự động nối thêm hashtag vào tiêu đề</span
+                >
+              </label>
+              <button
+                id="editApplyHashtagNowBtn"
+                type="button"
+                class="text-xs font-medium text-blue-600 hover:text-blue-700 hover:underline shrink-0"
+              >
+                Chèn ngay
+              </button>
+            </div>
+            <input
+              id="editAutoHashtagInput"
+              type="text"
+              placeholder="#cat #cats #meme #memes #catmeme #memecat"
+              class="w-full px-3 py-2 text-xs sm:text-sm rounded-lg bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition"
+            />
+            <div
+              id="editHashtagPreviewWrap"
+              class="hidden text-[11px] text-slate-600 bg-blue-50/70 border border-blue-100 rounded-lg px-2.5 py-1.5 break-words"
+            >
+              <span class="font-semibold text-blue-700">Khi lưu:</span>
+              <span id="editHashtagPreviewText"></span>
+            </div>
+          </div>
+
+          <p class="text-[11px] text-slate-500">
+            Tiêu đề sẽ được lưu trực tiếp lên Cloudinary để tự động đồng bộ sang
+            mọi thiết bị khác.
+          </p>
           <div class="flex justify-end gap-2">
             <button
               type="button"
@@ -897,60 +776,14 @@
               Hủy
             </button>
             <button
+              id="editTitleSubmitBtn"
               type="submit"
               class="px-4 py-2 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white"
             >
-              Lưu thay đổi
+              Lưu đồng bộ
             </button>
           </div>
         </form>
-      </div>
-    </div>
-
-    <!-- MODAL: BACKUP / RESTORE -->
-    <div
-      id="backupModal"
-      class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[1px]"
-    >
-      <div
-        class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md p-6 animate-fade-up space-y-4"
-      >
-        <div class="flex items-center justify-between">
-          <h2 class="text-lg font-bold text-slate-900">
-            Sao lưu & Khôi phục dữ liệu
-          </h2>
-          <button
-            data-close-modal="backupModal"
-            class="p-1 rounded-lg text-slate-400 hover:bg-slate-100"
-          >
-            <i data-lucide="x" class="w-5 h-5"></i>
-          </button>
-        </div>
-        <p class="text-xs sm:text-sm text-slate-600">
-          Danh sách thư mục, tiêu đề và link Cloudinary được lưu trên trình
-          duyệt này. Bạn có thể xuất file JSON để sao lưu hoặc mở trên máy khác.
-        </p>
-        <div class="grid grid-cols-2 gap-3 pt-1">
-          <button
-            id="exportJsonBtn"
-            class="flex flex-col items-center justify-center gap-2 p-4 rounded-xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/50 transition"
-          >
-            <i data-lucide="download" class="w-6 h-6 text-blue-600"></i>
-            <span class="text-sm font-semibold text-slate-800">Xuất JSON</span>
-          </button>
-          <label
-            class="flex flex-col items-center justify-center gap-2 p-4 rounded-xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/50 transition cursor-pointer"
-          >
-            <i data-lucide="upload" class="w-6 h-6 text-emerald-600"></i>
-            <span class="text-sm font-semibold text-slate-800">Nhập JSON</span>
-            <input
-              id="importJsonInput"
-              type="file"
-              accept="application/json"
-              class="hidden"
-            />
-          </label>
-        </div>
       </div>
     </div>
 
@@ -1010,110 +843,66 @@
 
     <script>
       (() => {
-        const STORAGE_KEY = "cloudvideo_vault_v1";
+        const PREF_KEY = "cloudvideo_sync_prefs_v1";
 
-        const DEFAULT_STATE = {
-          folders: [
-            {
-              id: "video-hai",
-              name: "Video hài",
-              slug: "video-hai",
-              isDefault: true,
-            },
-            {
-              id: "video-nhac",
-              name: "Video nhạc",
-              slug: "video-nhac",
-              isDefault: true,
-            },
-          ],
-          videos: [
-            {
-              id: "sample-1",
-              folderId: "video-hai",
-              title: "Khi bạn là một thể tu đơn thuần khỏe quá mức",
-              fileName: "Thiên tài phù tu ở tông môn hẻo lánh ... nào.mp4",
-              sizeBytes: 4938793,
-              url: "",
-              source: "sample",
-              createdAt: Date.now(),
-            },
-          ],
-          settings: {
-            cloudName: "",
-            uploadPreset: "",
-            rootFolder: "",
-            autoHashtagEnabled: false,
-            autoHashtags: "#cat #cats #meme #memes #catmeme #memecat",
-          },
-        };
-
-        // Safe localStorage helpers
-        function loadState() {
+        function loadPrefs() {
           try {
-            const raw = localStorage.getItem(STORAGE_KEY);
-            if (!raw) return structuredClone(DEFAULT_STATE);
-            const parsed = JSON.parse(raw);
+            const p = JSON.parse(localStorage.getItem(PREF_KEY) || "{}");
             return {
-              folders:
-                Array.isArray(parsed.folders) && parsed.folders.length
-                  ? parsed.folders
-                  : structuredClone(DEFAULT_STATE.folders),
-              videos: Array.isArray(parsed.videos) ? parsed.videos : [],
-              settings: {
-                cloudName: parsed.settings?.cloudName || "",
-                uploadPreset: parsed.settings?.uploadPreset || "",
-                rootFolder: parsed.settings?.rootFolder || "",
-                autoHashtagEnabled: Boolean(
-                  parsed.settings?.autoHashtagEnabled,
-                ),
-                autoHashtags:
-                  typeof parsed.settings?.autoHashtags === "string"
-                    ? parsed.settings.autoHashtags
-                    : "#cat #cats #meme #memes #catmeme #memecat",
-              },
+              autoHashtagEnabled: Boolean(p.autoHashtagEnabled),
+              autoHashtags:
+                typeof p.autoHashtags === "string"
+                  ? p.autoHashtags
+                  : "#cat #cats #meme #memes #catmeme #memecat",
+              folderNames:
+                p.folderNames && typeof p.folderNames === "object"
+                  ? p.folderNames
+                  : {},
             };
           } catch {
-            return structuredClone(DEFAULT_STATE);
+            return {
+              autoHashtagEnabled: false,
+              autoHashtags: "#cat #cats #meme #memes #catmeme #memecat",
+              folderNames: {},
+            };
           }
         }
 
-        function saveState() {
+        function savePrefs() {
           try {
-            // Do not persist ephemeral blob: URLs
-            const persistVideos = state.videos.map((v) =>
-              v.source === "local" ? { ...v, url: "" } : v,
-            );
-            localStorage.setItem(
-              STORAGE_KEY,
-              JSON.stringify({
-                folders: state.folders,
-                videos: persistVideos,
-                settings: state.settings,
-              }),
-            );
-          } catch {
-            // Ignore storage quota or sandbox errors
-          }
+            localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
+          } catch {}
         }
 
-        // App Runtime State
-        let state = loadState();
-        let activeScope = state.folders[0]?.id || "all"; // folder id or 'all'
-        let activeTab = "saved"; // 'upload' | 'saved'
+        let prefs = loadPrefs();
+        let config = {
+          configured: false,
+          cloudName: "",
+          uploadPreset: "",
+          rootFolder: "video-upload",
+        };
+        let folders = [];
+        let videos = [];
+        let activeScope = "all";
+        let activeTab = "saved";
         let searchQuery = "";
+        let isSyncing = false;
         let selectedFile = null;
         let selectedPreviewUrl = "";
-        let editingVideoId = null;
+        let editingVideo = null;
         let editingFolderId = null;
-        let userEditedRenameSlug = false;
+
+        function getFolderDisplayName(folder) {
+          if (!folder) return "";
+          return prefs.folderNames?.[folder.id] || folder.name;
+        }
         let pendingConfirmAction = null;
         let playingVideoIds = new Set();
         let copiedVideoId = null;
         let copyResetTimer = null;
         let toastTimer = null;
+        let userEditedSlug = false;
 
-        // Utility Functions
         function slugify(str) {
           return (
             String(str || "")
@@ -1127,48 +916,25 @@
           );
         }
 
-        function stripExtension(filename) {
-          const idx = filename.lastIndexOf(".");
-          return idx > 0 ? filename.slice(0, idx) : filename;
+        function sanitizeContext(val) {
+          return String(val || "")
+            .replace(/\\/g, "")
+            .replace(/[|=]/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
         }
 
-        function composeFinalTitle(rawTitle) {
-          const base = String(rawTitle || "").trim();
-          const tags = String(state.settings.autoHashtags || "").trim();
-          if (!state.settings.autoHashtagEnabled || !tags) return base;
-          if (!base) return tags;
-          if (base.toLowerCase().includes(tags.toLowerCase())) return base;
-          return `${base} ${tags}`;
-        }
-
-        function renderHashtagControls() {
-          const toggle = document.getElementById("autoHashtagToggle");
-          const input = document.getElementById("autoHashtagInput");
-          const wrap = document.getElementById("hashtagPreviewWrap");
-          const text = document.getElementById("hashtagPreviewText");
-          const titleInput = document.getElementById("titleInput");
-          if (!toggle || !input) return;
-
-          toggle.checked = Boolean(state.settings.autoHashtagEnabled);
-          if (document.activeElement !== input) {
-            input.value = state.settings.autoHashtags || "";
-          }
-
-          const rawTitle = titleInput ? titleInput.value.trim() : "";
-          const tags = (state.settings.autoHashtags || "").trim();
-          if (state.settings.autoHashtagEnabled && tags && rawTitle) {
-            text.textContent = composeFinalTitle(rawTitle);
-            wrap.classList.remove("hidden");
-          } else {
-            wrap.classList.add("hidden");
-          }
+        function stripExtension(name) {
+          const i = name.lastIndexOf(".");
+          return i > 0 ? name.slice(0, i) : name;
         }
 
         function formatBytes(bytes) {
           if (!bytes || isNaN(bytes)) return "0 MB";
           const mb = bytes / (1024 * 1024);
-          if (mb < 1) return (bytes / 1024).toFixed(0) + " KB";
-          return mb.toFixed(2) + " MB";
+          return mb < 1
+            ? (bytes / 1024).toFixed(0) + " KB"
+            : mb.toFixed(2) + " MB";
         }
 
         function escapeHtml(str) {
@@ -1180,24 +946,19 @@
             .replace(/'/g, "&#39;");
         }
 
-        function isCloudinaryReady() {
-          return Boolean(
-            state.settings.cloudName.trim() &&
-            state.settings.uploadPreset.trim(),
-          );
-        }
-
-        function getFolderCloudPath(folder) {
-          const root = slugify(state.settings.rootFolder || "");
-          const cleanRoot = state.settings.rootFolder.trim() ? root : "";
-          return cleanRoot ? `${cleanRoot}/${folder.slug}` : folder.slug;
+        function composeFinalTitle(rawTitle) {
+          const base = String(rawTitle || "").trim();
+          const tags = String(prefs.autoHashtags || "").trim();
+          if (!prefs.autoHashtagEnabled || !tags) return base;
+          if (!base) return tags;
+          if (base.toLowerCase().includes(tags.toLowerCase())) return base;
+          return `${base} ${tags}`;
         }
 
         function showToast(text, type = "success") {
           const toast = document.getElementById("toast");
           const icon = document.getElementById("toastIcon");
-          const textEl = document.getElementById("toastText");
-          textEl.textContent = text;
+          document.getElementById("toastText").textContent = text;
           icon.setAttribute(
             "data-lucide",
             type === "error" ? "alert-circle" : "check-circle-2",
@@ -1206,7 +967,7 @@
           toast.classList.remove("hidden");
           if (window.lucide) lucide.createIcons({ nodes: [toast] });
           clearTimeout(toastTimer);
-          toastTimer = setTimeout(() => toast.classList.add("hidden"), 2600);
+          toastTimer = setTimeout(() => toast.classList.add("hidden"), 2800);
         }
 
         function copyTextToClipboard(text) {
@@ -1236,7 +997,6 @@
         function openModal(id) {
           document.getElementById(id).classList.remove("hidden");
         }
-
         function closeModal(id) {
           document.getElementById(id).classList.add("hidden");
         }
@@ -1248,65 +1008,108 @@
           openModal("confirmModal");
         }
 
-        // Render Functions
-        function renderAll() {
-          renderCloudStatus();
-          renderSidebar();
-          renderHeaderAndTabs();
-          renderViewVisibility();
-          renderVideoGrid();
-          renderHashtagControls();
-          if (window.lucide) lucide.createIcons();
-        }
+        async function initAndSync() {
+          setSyncUI(true);
+          try {
+            const cfgRes = await fetch("/api/cloudinary?action=config");
+            if (!cfgRes.ok)
+              throw new Error("Không gọi được API /api/cloudinary.");
+            config = await cfgRes.json();
 
-        function renderCloudStatus() {
-          const dot = document.getElementById("cloudStatusDot");
-          const text = document.getElementById("cloudStatusText");
-          const btn = document.getElementById("openSettingsHeaderBtn");
-          const banner = document.getElementById("cloudinaryWarningBanner");
-          const localBtn = document.getElementById("saveLocalPreviewBtn");
-          const saveBtnText = document.getElementById("saveBtnText");
+            if (!config.configured) {
+              const banner = document.getElementById("envWarningBanner");
+              const text = document.getElementById("envWarningText");
+              banner.classList.remove("hidden");
+              text.textContent = `Thiếu biến: ${(config.missing || []).join(", ")}. Vào Vercel → Project Settings → Environment Variables để thêm, sau đó Redeploy.`;
+              setStatus(false, "Chưa cấu hình Vercel");
+              setSyncUI(false);
+              renderAll();
+              return;
+            }
 
-          if (isCloudinaryReady()) {
-            dot.className = "w-2 h-2 rounded-full bg-emerald-500";
-            text.textContent = `Cloudinary: ${state.settings.cloudName}`;
-            btn.className =
-              "flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-50 transition";
-            banner.classList.add("hidden");
-            localBtn.classList.add("hidden");
-            saveBtnText.textContent = "Lưu video vào Cloudinary";
-          } else {
-            dot.className = "w-2 h-2 rounded-full bg-amber-500";
-            text.textContent = "Chưa kết nối Cloudinary";
-            btn.className =
-              "flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-amber-200 bg-amber-50/70 text-amber-800 hover:bg-amber-50 transition";
-            banner.classList.remove("hidden");
-            localBtn.classList.remove("hidden");
-            saveBtnText.textContent = "Lưu video vào Cloudinary";
+            document.getElementById("envWarningBanner").classList.add("hidden");
+            setStatus(true, `Đã đồng bộ: ${config.cloudName}`);
+
+            const syncRes = await fetch("/api/cloudinary?action=sync");
+            const syncData = await syncRes.json();
+            if (!syncRes.ok)
+              throw new Error(syncData.error || "Lỗi đồng bộ dữ liệu.");
+
+            folders = Array.isArray(syncData.folders) ? syncData.folders : [];
+            videos = Array.isArray(syncData.videos) ? syncData.videos : [];
+            if (
+              activeScope !== "all" &&
+              !folders.some((f) => f.id === activeScope)
+            ) {
+              activeScope = folders[0]?.id || "all";
+            }
+            const timeStr = new Date().toLocaleTimeString("vi-VN", {
+              hour: "2-digit",
+              minute: "2-digit",
+              second: "2-digit",
+            });
+            document.getElementById("lastSyncedText").textContent =
+              `Đồng bộ lúc ${timeStr}`;
+          } catch (err) {
+            setStatus(false, "Lỗi kết nối API");
+            showToast(err.message || "Không thể đồng bộ Cloudinary.", "error");
+          } finally {
+            setSyncUI(false);
+            renderAll();
           }
         }
 
-        function renderSidebar() {
-          const folderList = document.getElementById("folderList");
-          document.getElementById("totalFoldersCount").textContent =
-            state.folders.length;
-          document.getElementById("allVideosCount").textContent =
-            state.videos.length;
+        function setSyncUI(loading) {
+          isSyncing = loading;
+          const icon = document.getElementById("syncIcon");
+          if (icon) icon.classList.toggle("animate-spin", loading);
+          document
+            .getElementById("loadingState")
+            .classList.toggle("hidden", !loading || videos.length > 0);
+        }
 
-          const totalBytes = state.videos.reduce(
+        function setStatus(ok, label) {
+          const dot = document.getElementById("statusDot");
+          const pill = document.getElementById("statusPill");
+          const text = document.getElementById("statusText");
+          text.textContent = label;
+          dot.className = `w-2 h-2 rounded-full ${ok ? "bg-emerald-500" : "bg-amber-500"}`;
+          pill.className = `flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border ${
+            ok
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-amber-200 bg-amber-50 text-amber-800"
+          }`;
+        }
+
+        function renderAll() {
+          renderSidebar();
+          renderHeaderAndTabs();
+          renderHashtagControls();
+          renderViews();
+          renderVideoGrid();
+          if (window.lucide) lucide.createIcons();
+        }
+
+        function renderSidebar() {
+          const list = document.getElementById("folderList");
+          document.getElementById("totalFoldersCount").textContent =
+            folders.length;
+          document.getElementById("allVideosCount").textContent = videos.length;
+          const totalBytes = videos.reduce(
             (sum, v) => sum + (Number(v.sizeBytes) || 0),
             0,
           );
           document.getElementById("sidebarTotalSize").textContent =
             formatBytes(totalBytes);
 
-          folderList.innerHTML = state.folders
+          list.innerHTML = folders
             .map((folder) => {
-              const count = state.videos.filter(
+              const count = videos.filter(
                 (v) => v.folderId === folder.id,
               ).length;
               const active = activeScope === folder.id;
-              const canDelete = state.folders.length > 1;
+              const displayName = getFolderDisplayName(folder);
+              const canDel = folder.slug !== "chung";
               return `
             <div class="group flex items-center gap-1 rounded-xl px-1 transition ${
               active
@@ -1319,13 +1122,9 @@
               >
                 <span class="flex items-center gap-2.5 min-w-0">
                   <i data-lucide="${active ? "folder-open" : "folder"}" class="w-4 h-4 shrink-0 ${active ? "text-blue-600" : "text-slate-400"}"></i>
-                  <span class="truncate">${escapeHtml(folder.name)}</span>
+                  <span class="truncate">${escapeHtml(displayName)}</span>
                 </span>
-                <span class="text-xs px-2 py-0.5 rounded-full shrink-0 ml-1 ${
-                  active
-                    ? "bg-blue-600 text-white"
-                    : "bg-slate-100 text-slate-500"
-                }">${count}</span>
+                <span class="text-xs px-2 py-0.5 rounded-full shrink-0 ml-1 ${active ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-500"}">${count}</span>
               </button>
               <div class="flex items-center shrink-0 pr-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 ${active ? "sm:opacity-100" : ""} transition">
                 <button
@@ -1333,19 +1132,17 @@
                   data-rename-folder-id="${escapeHtml(folder.id)}"
                   class="sidebar-rename-folder-btn p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-white/80 transition"
                   title="Sửa tên thư mục"
-                  aria-label="Sửa tên thư mục"
                 >
                   <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
                 </button>
                 ${
-                  canDelete
+                  canDel
                     ? `
                   <button
                     type="button"
                     data-delete-folder-id="${escapeHtml(folder.id)}"
                     class="sidebar-delete-folder-btn p-1 rounded-lg text-slate-400 hover:text-red-600 hover:bg-white/80 transition"
                     title="Xóa thư mục"
-                    aria-label="Xóa thư mục"
                   >
                     <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                   </button>
@@ -1358,14 +1155,14 @@
             })
             .join("");
 
-          const allBtn = document.getElementById("allVideosNavBtn");
-          allBtn.className = `w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition ${
-            activeScope === "all"
-              ? "bg-blue-50 text-blue-700"
-              : "text-slate-600 hover:bg-slate-100"
-          }`;
+          document.getElementById("allVideosNavBtn").className =
+            `w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition ${
+              activeScope === "all"
+                ? "bg-blue-50 text-blue-700"
+                : "text-slate-600 hover:bg-slate-100"
+            }`;
 
-          folderList.querySelectorAll(".folder-nav-btn").forEach((btn) => {
+          list.querySelectorAll(".folder-nav-btn").forEach((btn) => {
             btn.addEventListener("click", () => {
               activeScope = btn.getAttribute("data-folder-id");
               closeMobileSidebar();
@@ -1373,25 +1170,18 @@
             });
           });
 
-          folderList
-            .querySelectorAll(".sidebar-rename-folder-btn")
-            .forEach((btn) => {
-              btn.addEventListener("click", (e) => {
-                e.stopPropagation();
-                openRenameFolderModal(
-                  btn.getAttribute("data-rename-folder-id"),
-                );
-              });
+          list.querySelectorAll(".sidebar-rename-folder-btn").forEach((btn) => {
+            btn.addEventListener("click", (e) => {
+              e.stopPropagation();
+              openRenameFolderModal(btn.getAttribute("data-rename-folder-id"));
             });
-
-          folderList
-            .querySelectorAll(".sidebar-delete-folder-btn")
-            .forEach((btn) => {
-              btn.addEventListener("click", (e) => {
-                e.stopPropagation();
-                promptDeleteFolder(btn.getAttribute("data-delete-folder-id"));
-              });
+          });
+          list.querySelectorAll(".sidebar-delete-folder-btn").forEach((btn) => {
+            btn.addEventListener("click", (e) => {
+              e.stopPropagation();
+              promptDeleteFolder(btn.getAttribute("data-delete-folder-id"));
             });
+          });
         }
 
         function renderHeaderAndTabs() {
@@ -1400,90 +1190,140 @@
           const pathEl = document.getElementById("activeFolderPath");
           const iconEl = document.getElementById("activeHeaderIcon");
           const renameBtn = document.getElementById("renameFolderBtn");
-          const deleteBtn = document.getElementById("deleteFolderBtn");
+          const delBtn = document.getElementById("deleteFolderBtn");
+          const upBtn = document.getElementById("quickSwitchUploadBtn");
           const tabBar = document.getElementById("tabBar");
-          const quickUploadBtn = document.getElementById(
-            "quickSwitchUploadBtn",
-          );
-          const targetLabel = document.getElementById(
-            "uploadTargetFolderLabel",
-          );
 
           if (activeScope === "all") {
             nameEl.textContent = "Tất cả video";
-            badgeEl.textContent = `${state.videos.length} video`;
-            pathEl.textContent = `Tổng hợp từ ${state.folders.length} thư mục`;
+            badgeEl.textContent = `${videos.length} video`;
+            pathEl.textContent = config.rootFolder
+              ? `Gốc Cloudinary: ${config.rootFolder}`
+              : "Toàn bộ tài khoản Cloudinary";
             iconEl.setAttribute("data-lucide", "layers");
             renameBtn.classList.add("hidden");
             renameBtn.classList.remove("flex");
-            deleteBtn.classList.add("hidden");
-            deleteBtn.classList.remove("flex");
+            delBtn.classList.add("hidden");
+            delBtn.classList.remove("flex");
+            upBtn.classList.add("hidden");
+            upBtn.classList.remove("flex");
             tabBar.classList.add("hidden");
-            quickUploadBtn.classList.add("hidden");
             activeTab = "saved";
           } else {
-            const folder =
-              state.folders.find((f) => f.id === activeScope) ||
-              state.folders[0];
-            const count = state.videos.filter(
-              (v) => v.folderId === folder.id,
-            ).length;
-            nameEl.textContent = folder.name;
+            const folder = folders.find((f) => f.id === activeScope);
+            if (!folder) {
+              activeScope = "all";
+              return renderHeaderAndTabs();
+            }
+            const count = videos.filter((v) => v.folderId === folder.id).length;
+            const displayName = getFolderDisplayName(folder);
+            nameEl.textContent = displayName;
             badgeEl.textContent = `${count} video`;
-            pathEl.textContent = `Thư mục Cloudinary: ${getFolderCloudPath(folder)}`;
-            targetLabel.textContent = `"${folder.name}"`;
+            pathEl.textContent = `Thư mục Cloudinary: ${folder.path}`;
+            document.getElementById("uploadTargetFolderLabel").textContent =
+              `"${displayName}" (${folder.path})`;
             iconEl.setAttribute("data-lucide", "folder");
             tabBar.classList.remove("hidden");
-            quickUploadBtn.classList.toggle("hidden", activeTab === "upload");
             renameBtn.classList.remove("hidden");
             renameBtn.classList.add("flex");
-            const canDel = state.folders.length > 1;
-            deleteBtn.classList.toggle("hidden", !canDel);
-            deleteBtn.classList.toggle("flex", canDel);
+            const canDel = folder.slug !== "chung";
+            delBtn.classList.toggle("hidden", !canDel);
+            delBtn.classList.toggle("flex", canDel);
+            upBtn.classList.toggle("hidden", activeTab === "upload");
+            upBtn.classList.toggle("flex", activeTab !== "upload");
             document.getElementById("tabSavedCount").textContent = count;
 
-            const tabUploadBtn = document.getElementById("tabUploadBtn");
-            const tabSavedBtn = document.getElementById("tabSavedBtn");
-            tabUploadBtn.className = `pb-3 text-sm font-semibold border-b-2 transition flex items-center gap-2 ${
-              activeTab === "upload"
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-slate-500 hover:text-slate-700"
-            }`;
-            tabSavedBtn.className = `pb-3 text-sm font-semibold border-b-2 transition flex items-center gap-2 ${
-              activeTab === "saved"
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-slate-500 hover:text-slate-700"
-            }`;
+            document.getElementById("tabUploadBtn").className =
+              `pb-3 text-sm font-semibold border-b-2 transition flex items-center gap-2 ${
+                activeTab === "upload"
+                  ? "border-blue-600 text-blue-600"
+                  : "border-transparent text-slate-500 hover:text-slate-700"
+              }`;
+            document.getElementById("tabSavedBtn").className =
+              `pb-3 text-sm font-semibold border-b-2 transition flex items-center gap-2 ${
+                activeTab === "saved"
+                  ? "border-blue-600 text-blue-600"
+                  : "border-transparent text-slate-500 hover:text-slate-700"
+              }`;
           }
         }
 
-        function renderViewVisibility() {
-          const uploadView = document.getElementById("uploadView");
-          const savedView = document.getElementById("savedView");
-          if (activeTab === "upload" && activeScope !== "all") {
-            uploadView.classList.remove("hidden");
-            savedView.classList.add("hidden");
+        function renderViews() {
+          document
+            .getElementById("uploadView")
+            .classList.toggle(
+              "hidden",
+              !(activeTab === "upload" && activeScope !== "all"),
+            );
+          document
+            .getElementById("savedView")
+            .classList.toggle(
+              "hidden",
+              activeTab === "upload" && activeScope !== "all",
+            );
+        }
+
+        function renderHashtagControls() {
+          const toggle = document.getElementById("autoHashtagToggle");
+          const input = document.getElementById("autoHashtagInput");
+          const wrap = document.getElementById("hashtagPreviewWrap");
+          const text = document.getElementById("hashtagPreviewText");
+          const titleInput = document.getElementById("titleInput");
+          toggle.checked = prefs.autoHashtagEnabled;
+          if (document.activeElement !== input)
+            input.value = prefs.autoHashtags;
+          const raw = titleInput.value.trim();
+          const tags = prefs.autoHashtags.trim();
+          if (prefs.autoHashtagEnabled && tags && raw) {
+            text.textContent = composeFinalTitle(raw);
+            wrap.classList.remove("hidden");
           } else {
-            uploadView.classList.add("hidden");
-            savedView.classList.remove("hidden");
+            wrap.classList.add("hidden");
+          }
+
+          // Sync Edit Title Modal controls
+          const editToggle = document.getElementById("editAutoHashtagToggle");
+          const editInput = document.getElementById("editAutoHashtagInput");
+          const editWrap = document.getElementById("editHashtagPreviewWrap");
+          const editText = document.getElementById("editHashtagPreviewText");
+          const editTextarea = document.getElementById("editTitleTextarea");
+          if (editToggle && editInput && editTextarea) {
+            editToggle.checked = prefs.autoHashtagEnabled;
+            if (document.activeElement !== editInput)
+              editInput.value = prefs.autoHashtags;
+            const editRaw = editTextarea.value.trim();
+            if (prefs.autoHashtagEnabled && tags && editRaw) {
+              editText.textContent = composeFinalTitle(editRaw);
+              editWrap.classList.remove("hidden");
+            } else {
+              editWrap.classList.add("hidden");
+            }
           }
         }
 
         function renderVideoGrid() {
           const grid = document.getElementById("videoGrid");
           const empty = document.getElementById("emptyState");
+          const loading = document.getElementById("loadingState");
 
           const q = searchQuery.trim().toLowerCase();
-          const filtered = state.videos.filter((v) => {
-            const matchFolder =
-              activeScope === "all" || v.folderId === activeScope;
-            if (!matchFolder) return false;
+          const filtered = videos.filter((v) => {
+            if (activeScope !== "all" && v.folderId !== activeScope)
+              return false;
             if (!q) return true;
             return (
-              v.title.toLowerCase().includes(q) ||
-              v.fileName.toLowerCase().includes(q)
+              (v.title || "").toLowerCase().includes(q) ||
+              (v.fileName || "").toLowerCase().includes(q)
             );
           });
+
+          if (isSyncing && videos.length === 0) {
+            grid.innerHTML = "";
+            empty.classList.add("hidden");
+            loading.classList.remove("hidden");
+            return;
+          }
+          loading.classList.add("hidden");
 
           if (filtered.length === 0) {
             grid.innerHTML = "";
@@ -1494,30 +1334,17 @@
 
           grid.innerHTML = filtered
             .map((v) => {
-              const folder = state.folders.find((f) => f.id === v.folderId);
+              const folder = folders.find((f) => f.id === v.folderId);
               const isPlaying = playingVideoIds.has(v.id);
               const isCopied = copiedVideoId === v.id;
-
-              let sourceBadge = "";
-              if (v.source === "cloudinary") {
-                sourceBadge = `<span class="inline-flex items-center gap-1 text-slate-500"><i data-lucide="cloud-check" class="w-3.5 h-3.5 text-emerald-500"></i>Đã có trên Cloudinary</span>`;
-              } else if (v.source === "sample") {
-                sourceBadge = `<span class="inline-flex items-center gap-1 text-blue-600"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i>Thẻ mẫu minh họa</span>`;
-              } else {
-                sourceBadge = `<span class="inline-flex items-center gap-1 text-amber-600"><i data-lucide="hard-drive" class="w-3.5 h-3.5"></i>Lưu tạm cục bộ</span>`;
-              }
 
               const playerInner =
                 isPlaying && v.url
                   ? `<video controls autoplay preload="metadata" src="${escapeHtml(v.url)}" class="w-full h-full object-contain bg-black"></video>`
                   : `
-              <button
-                data-play-id="${escapeHtml(v.id)}"
-                class="play-trigger w-full h-full flex items-center justify-center group relative"
-                aria-label="Phát video"
-              >
-                ${v.thumbnailUrl ? `<img src="${escapeHtml(v.thumbnailUrl)}" alt="" class="absolute inset-0 w-full h-full object-cover opacity-80 group-hover:opacity-90 transition" />` : ""}
-                <div class="relative w-12 h-12 rounded-full bg-slate-700/80 group-hover:bg-blue-600 text-white flex items-center justify-center shadow-lg transition transform group-hover:scale-105">
+              <button data-play-id="${escapeHtml(v.id)}" class="play-trigger w-full h-full flex items-center justify-center group relative" aria-label="Phát video">
+                ${v.thumbnailUrl ? `<img src="${escapeHtml(v.thumbnailUrl)}" alt="" class="absolute inset-0 w-full h-full object-cover opacity-85 group-hover:opacity-95 transition" loading="lazy" />` : ""}
+                <div class="relative w-12 h-12 rounded-full bg-slate-800/80 group-hover:bg-blue-600 text-white flex items-center justify-center shadow-lg transition transform group-hover:scale-105">
                   <i data-lucide="play" class="w-5 h-5 fill-current ml-0.5"></i>
                 </div>
               </button>
@@ -1525,76 +1352,37 @@
 
               return `
             <article class="flex flex-col gap-2.5">
-              <!-- Video Card Top (Matching Reference Image) -->
               <div class="video-card-box rounded-2xl p-3 card-shadow">
                 <div class="relative aspect-video w-full rounded-xl overflow-hidden bg-[#18212f]">
-                  ${activeScope === "all" && folder ? `<span class="absolute top-2.5 left-2.5 z-10 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-900/75 text-white backdrop-blur-xs">${escapeHtml(folder.name)}</span>` : ""}
+                  ${activeScope === "all" && folder ? `<span class="absolute top-2.5 left-2.5 z-10 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-900/75 text-white">${escapeHtml(getFolderDisplayName(folder))}</span>` : ""}
                   ${playerInner}
                 </div>
-
-                <!-- File Info Bar -->
                 <div class="mt-3 flex items-center justify-between gap-3">
                   <div class="flex items-center gap-2.5 min-w-0">
-                    <div class="w-10 h-10 rounded-xl bg-violet-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+                    <div class="w-10 h-10 rounded-xl bg-violet-500 text-white flex items-center justify-center shrink-0">
                       <i data-lucide="play" class="w-4 h-4 fill-current ml-0.5"></i>
                     </div>
                     <div class="min-w-0">
                       <div class="text-sm font-semibold text-slate-800 truncate" title="${escapeHtml(v.fileName)}">${escapeHtml(v.fileName)}</div>
-                      <div class="text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                      <div class="text-xs text-slate-500 flex items-center gap-2 mt-0.5">
                         <span>${formatBytes(v.sizeBytes)}</span>
                         <span>•</span>
-                        ${sourceBadge}
+                        <span class="inline-flex items-center gap-1"><i data-lucide="cloud-check" class="w-3.5 h-3.5 text-emerald-500"></i>Đã đồng bộ</span>
                       </div>
                     </div>
                   </div>
-
                   <div class="flex items-center gap-1 shrink-0">
-                    ${
-                      v.url
-                        ? `
-                      <a
-                        href="${escapeHtml(v.url)}"
-                        download="${escapeHtml(v.fileName)}"
-                        target="_blank"
-                        rel="noopener"
-                        class="p-2 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-blue-600 hover:border-blue-200 hover:bg-blue-50 transition"
-                        title="Tải video về"
-                      >
-                        <i data-lucide="download" class="w-4 h-4"></i>
-                      </a>
-                    `
-                        : ""
-                    }
-                    <button
-                      data-delete-id="${escapeHtml(v.id)}"
-                      class="delete-video-btn p-2 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition"
-                      title="Xóa thẻ video"
-                    >
-                      <i data-lucide="trash-2" class="w-4 h-4"></i>
-                    </button>
+                    ${v.url ? `<a href="${escapeHtml(v.url)}" download="${escapeHtml(v.fileName)}" target="_blank" rel="noopener" class="p-2 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-blue-600 hover:border-blue-200 hover:bg-blue-50 transition" title="Tải về"><i data-lucide="download" class="w-4 h-4"></i></a>` : ""}
+                    <button data-delete-id="${escapeHtml(v.id)}" class="delete-video-btn p-2 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition" title="Xóa khỏi Cloudinary"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                   </div>
                 </div>
               </div>
 
-              <!-- Attached Caption / Title Bubble with 1-Click Copy -->
-              <div class="caption-bubble rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5 relative">
+              <div class="caption-bubble rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5">
                 <p class="text-sm text-slate-800 leading-snug flex-1 min-w-0 break-words">${escapeHtml(v.title)}</p>
                 <div class="flex items-center gap-1.5 shrink-0">
-                  <button
-                    data-edit-id="${escapeHtml(v.id)}"
-                    class="edit-title-btn p-1.5 rounded-lg text-slate-500 hover:text-blue-700 hover:bg-white/70 transition"
-                    title="Sửa tiêu đề"
-                  >
-                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-                  </button>
-                  <button
-                    data-copy-id="${escapeHtml(v.id)}"
-                    class="copy-title-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                      isCopied
-                        ? "bg-emerald-500 text-white border-emerald-500"
-                        : "bg-white text-slate-700 border-slate-200/90 hover:border-blue-300 hover:text-blue-700"
-                    }"
-                  >
+                  <button data-edit-id="${escapeHtml(v.id)}" class="edit-title-btn p-1.5 rounded-lg text-slate-500 hover:text-blue-700 hover:bg-white/70 transition" title="Sửa tiêu đề"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                  <button data-copy-id="${escapeHtml(v.id)}" class="copy-title-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${isCopied ? "bg-emerald-500 text-white border-emerald-500" : "bg-white text-slate-700 border-slate-200/90 hover:border-blue-300 hover:text-blue-700"}">
                     <i data-lucide="${isCopied ? "check" : "copy"}" class="w-3.5 h-3.5"></i>
                     <span>${isCopied ? "Đã copy!" : "Copy"}</span>
                   </button>
@@ -1605,19 +1393,9 @@
             })
             .join("");
 
-          // Bind card events
           grid.querySelectorAll(".play-trigger").forEach((btn) => {
             btn.addEventListener("click", () => {
-              const id = btn.getAttribute("data-play-id");
-              const v = state.videos.find((item) => item.id === id);
-              if (!v || !v.url) {
-                showToast(
-                  "Đây là thẻ mẫu — hãy tải video thật lên để phát.",
-                  "error",
-                );
-                return;
-              }
-              playingVideoIds.add(id);
+              playingVideoIds.add(btn.getAttribute("data-play-id"));
               renderVideoGrid();
               if (window.lucide) lucide.createIcons({ nodes: [grid] });
             });
@@ -1626,7 +1404,7 @@
           grid.querySelectorAll(".copy-title-btn").forEach((btn) => {
             btn.addEventListener("click", () => {
               const id = btn.getAttribute("data-copy-id");
-              const v = state.videos.find((item) => item.id === id);
+              const v = videos.find((item) => item.id === id);
               if (!v) return;
               copyTextToClipboard(v.title).then(() => {
                 copiedVideoId = id;
@@ -1645,10 +1423,11 @@
           grid.querySelectorAll(".edit-title-btn").forEach((btn) => {
             btn.addEventListener("click", () => {
               const id = btn.getAttribute("data-edit-id");
-              const v = state.videos.find((item) => item.id === id);
+              const v = videos.find((item) => item.id === id);
               if (!v) return;
-              editingVideoId = id;
+              editingVideo = v;
               document.getElementById("editTitleTextarea").value = v.title;
+              renderHashtagControls();
               openModal("editTitleModal");
             });
           });
@@ -1656,28 +1435,41 @@
           grid.querySelectorAll(".delete-video-btn").forEach((btn) => {
             btn.addEventListener("click", () => {
               const id = btn.getAttribute("data-delete-id");
-              const v = state.videos.find((item) => item.id === id);
+              const v = videos.find((item) => item.id === id);
               if (!v) return;
               openConfirm(
-                "Xóa thẻ video?",
-                `Thẻ "${v.title}" sẽ bị xóa khỏi danh sách trên web (file gốc trên Cloudinary vẫn giữ nguyên để an toàn).`,
-                () => {
-                  state.videos = state.videos.filter((item) => item.id !== id);
-                  playingVideoIds.delete(id);
-                  saveState();
-                  renderAll();
-                  showToast("Đã xóa thẻ video");
+                "Xóa video khỏi Cloudinary?",
+                `Video "${v.title}" sẽ bị xóa vĩnh viễn trên Cloudinary và biến mất trên mọi thiết bị.`,
+                async () => {
+                  try {
+                    const res = await fetch(
+                      "/api/cloudinary?action=delete_video",
+                      {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ publicId: v.publicId }),
+                      },
+                    );
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.error || "Xóa thất bại.");
+                    videos = videos.filter((item) => item.id !== v.id);
+                    playingVideoIds.delete(v.id);
+                    renderAll();
+                    showToast("Đã xóa video khỏi Cloudinary!");
+                  } catch (err) {
+                    showToast(err.message, "error");
+                  }
                 },
               );
             });
           });
         }
 
-        // Upload File Handling
+        // Upload handling (trực tiếp từ trình duyệt lên Cloudinary để vượt giới hạn 4.5MB của Vercel)
         function handleFileSelected(file) {
           if (!file || !file.type.startsWith("video/")) {
             showUploadError(
-              "Vui lòng chọn đúng định dạng file video (MP4, MOV, WebM...).",
+              "Vui lòng chọn đúng file video (MP4, MOV, WebM...).",
             );
             return;
           }
@@ -1685,7 +1477,6 @@
           selectedFile = file;
           if (selectedPreviewUrl) URL.revokeObjectURL(selectedPreviewUrl);
           selectedPreviewUrl = URL.createObjectURL(file);
-
           document.getElementById("dropzoneEmpty").classList.add("hidden");
           document
             .getElementById("dropzoneSelected")
@@ -1695,13 +1486,12 @@
             `${formatBytes(file.size)} • ${file.type}`;
           document.getElementById("uploadPreviewVideo").src =
             selectedPreviewUrl;
-
-          const warning = document.getElementById("fileSizeWarning");
-          warning.classList.toggle("hidden", file.size <= 100 * 1024 * 1024);
-
-          // Auto-fill title directly from video filename (without extension)
-          const titleInput = document.getElementById("titleInput");
-          titleInput.value = stripExtension(file.name);
+          document
+            .getElementById("fileSizeWarning")
+            .classList.toggle("hidden", file.size <= 100 * 1024 * 1024);
+          document.getElementById("titleInput").value = stripExtension(
+            file.name,
+          );
           document
             .getElementById("resetTitleFromFileBtn")
             .classList.remove("hidden");
@@ -1730,72 +1520,62 @@
         }
 
         function showUploadError(msg) {
-          const box = document.getElementById("uploadErrorBox");
           document.getElementById("uploadErrorMsg").textContent = msg;
-          box.classList.remove("hidden");
+          document.getElementById("uploadErrorBox").classList.remove("hidden");
         }
-
         function hideUploadError() {
           document.getElementById("uploadErrorBox").classList.add("hidden");
         }
 
         function setUploadingUI(
-          isUploading,
+          busy,
           pct = 0,
           label = "Đang tải lên Cloudinary...",
         ) {
-          const wrap = document.getElementById("uploadProgressWrap");
-          const bar = document.getElementById("uploadProgressBar");
-          const pctEl = document.getElementById("uploadProgressPct");
-          const labelEl = document.getElementById("uploadProgressLabel");
-          const saveBtn = document.getElementById("saveToCloudBtn");
-          const localBtn = document.getElementById("saveLocalPreviewBtn");
-
-          wrap.classList.toggle("hidden", !isUploading);
-          bar.style.width = `${pct}%`;
-          pctEl.textContent = `${pct}%`;
-          labelEl.textContent = label;
-          saveBtn.disabled = isUploading;
-          localBtn.disabled = isUploading;
+          document
+            .getElementById("uploadProgressWrap")
+            .classList.toggle("hidden", !busy);
+          document.getElementById("uploadProgressBar").style.width = `${pct}%`;
+          document.getElementById("uploadProgressPct").textContent = `${pct}%`;
+          document.getElementById("uploadProgressLabel").textContent = label;
+          document.getElementById("saveToCloudBtn").disabled = busy;
         }
 
         function uploadToCloudinary() {
           hideUploadError();
-          if (!selectedFile) {
-            showUploadError("Bạn chưa chọn file video nào.");
-            return;
-          }
-          if (!isCloudinaryReady()) {
-            showUploadError(
-              "Bạn chưa nhập Cloud Name và Unsigned Upload Preset.",
+          if (!config.configured)
+            return showUploadError(
+              "Chưa cấu hình biến môi trường Cloudinary trên Vercel.",
             );
-            openModal("settingsModal");
-            return;
-          }
-          const title = composeFinalTitle(
+          if (!selectedFile)
+            return showUploadError("Bạn chưa chọn file video nào.");
+          const folder = folders.find((f) => f.id === activeScope);
+          if (!folder)
+            return showUploadError("Hãy chọn hoặc tạo 1 thư mục trước.");
+
+          const finalTitle = composeFinalTitle(
             document.getElementById("titleInput").value.trim() ||
               stripExtension(selectedFile.name),
           );
-          const folder = state.folders.find((f) => f.id === activeScope);
-          if (!folder) return;
-
-          const cloudName = state.settings.cloudName.trim();
-          const preset = state.settings.uploadPreset.trim();
-          const cloudFolder = getFolderCloudPath(folder);
+          const safeCaption = sanitizeContext(finalTitle);
+          const safeFileName = sanitizeContext(selectedFile.name);
 
           const formData = new FormData();
           formData.append("file", selectedFile);
-          formData.append("upload_preset", preset);
-          formData.append("folder", cloudFolder);
-          formData.append("asset_folder", cloudFolder);
+          formData.append("upload_preset", config.uploadPreset);
+          formData.append("folder", folder.path);
+          formData.append("asset_folder", folder.path);
+          formData.append(
+            "context",
+            `caption=${safeCaption}|filename=${safeFileName}`,
+          );
 
           const xhr = new XMLHttpRequest();
           xhr.open(
             "POST",
-            `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/video/upload`,
+            `https://api.cloudinary.com/v1_1/${encodeURIComponent(config.cloudName)}/video/upload`,
             true,
           );
-
           setUploadingUI(true, 0, "Đang tải lên Cloudinary...");
 
           xhr.upload.addEventListener("progress", (e) => {
@@ -1806,110 +1586,35 @@
                 pct,
                 pct < 100
                   ? "Đang tải lên Cloudinary..."
-                  : "Cloudinary đang xử lý...",
+                  : "Đang hoàn tất đồng bộ...",
               );
             }
           });
 
-          xhr.addEventListener("load", () => {
+          xhr.addEventListener("load", async () => {
             setUploadingUI(false);
             if (xhr.status >= 200 && xhr.status < 300) {
-              try {
-                const res = JSON.parse(xhr.responseText);
-                const secureUrl = res.secure_url || res.url;
-                // Lightweight JPEG thumbnail generated from video first frame
-                const thumbUrl = secureUrl
-                  ? secureUrl
-                      .replace(
-                        "/video/upload/",
-                        "/video/upload/so_0,w_640,q_auto/",
-                      )
-                      .replace(/\.[^/.]+$/, ".jpg")
-                  : "";
-
-                state.videos.unshift({
-                  id:
-                    "vid-" +
-                    Date.now() +
-                    "-" +
-                    Math.random().toString(36).slice(2, 6),
-                  folderId: folder.id,
-                  title,
-                  fileName: selectedFile.name,
-                  sizeBytes: res.bytes || selectedFile.size,
-                  url: secureUrl,
-                  thumbnailUrl: thumbUrl,
-                  publicId: res.public_id || "",
-                  source: "cloudinary",
-                  createdAt: Date.now(),
-                });
-
-                saveState();
-                clearSelectedFile();
-                activeTab = "saved";
-                renderAll();
-                showToast("Đã tải video lên Cloudinary!");
-              } catch {
-                showUploadError("Cloudinary phản hồi dữ liệu không hợp lệ.");
-              }
+              clearSelectedFile();
+              activeTab = "saved";
+              showToast("Tải lên thành công! Đang đồng bộ...");
+              await initAndSync();
             } else {
-              let errText = `Tải lên thất bại (mã ${xhr.status}). Hãy kiểm tra Cloud Name & Upload Preset (phải là Unsigned).`;
+              let msg = `Tải lên thất bại (mã ${xhr.status}).`;
               try {
-                const errJson = JSON.parse(xhr.responseText);
-                if (errJson.error?.message)
-                  errText = `Lỗi Cloudinary: ${errJson.error.message}`;
+                const j = JSON.parse(xhr.responseText);
+                if (j.error?.message) msg = j.error.message;
               } catch {}
-              showUploadError(errText);
+              showUploadError(msg);
             }
           });
-
           xhr.addEventListener("error", () => {
             setUploadingUI(false);
-            showUploadError(
-              "Không thể kết nối tới Cloudinary. Kiểm tra mạng hoặc cấu hình trình duyệt.",
-            );
+            showUploadError("Không thể kết nối tới Cloudinary.");
           });
-
-          try {
-            xhr.send(formData);
-          } catch {
-            setUploadingUI(false);
-            showUploadError("Gửi request thất bại.");
-          }
+          xhr.send(formData);
         }
 
-        function saveLocalPreview() {
-          hideUploadError();
-          if (!selectedFile) {
-            showUploadError("Bạn chưa chọn file video nào.");
-            return;
-          }
-          const folder = state.folders.find((f) => f.id === activeScope);
-          if (!folder) return;
-          const title = composeFinalTitle(
-            document.getElementById("titleInput").value.trim() ||
-              stripExtension(selectedFile.name),
-          );
-          const blobUrl = URL.createObjectURL(selectedFile);
-
-          state.videos.unshift({
-            id: "local-" + Date.now(),
-            folderId: folder.id,
-            title,
-            fileName: selectedFile.name,
-            sizeBytes: selectedFile.size,
-            url: blobUrl,
-            source: "local",
-            createdAt: Date.now(),
-          });
-          saveState();
-          clearSelectedFile();
-          activeTab = "saved";
-          renderAll();
-          showToast("Đã lưu thử cục bộ (xem trước)");
-        }
-
-        // Mobile Sidebar helpers
+        // Sidebar mobile
         function openMobileSidebar() {
           document
             .getElementById("sidebar")
@@ -1921,14 +1626,16 @@
           document.getElementById("sidebarBackdrop").classList.add("hidden");
         }
 
-        // Event Listeners Wiring
+        // Events
         document
           .getElementById("mobileMenuBtn")
           .addEventListener("click", openMobileSidebar);
         document
           .getElementById("sidebarBackdrop")
           .addEventListener("click", closeMobileSidebar);
-
+        document
+          .getElementById("syncBtn")
+          .addEventListener("click", initAndSync);
         document
           .getElementById("allVideosNavBtn")
           .addEventListener("click", () => {
@@ -1936,37 +1643,37 @@
             closeMobileSidebar();
             renderAll();
           });
-
         document
           .getElementById("tabUploadBtn")
           .addEventListener("click", () => {
             activeTab = "upload";
             renderAll();
           });
-
         document.getElementById("tabSavedBtn").addEventListener("click", () => {
           activeTab = "saved";
           renderAll();
         });
-
         document
           .getElementById("quickSwitchUploadBtn")
           .addEventListener("click", () => {
             activeTab = "upload";
             renderAll();
           });
-
         document
           .getElementById("emptyUploadBtn")
           .addEventListener("click", () => {
-            if (activeScope === "all" && state.folders.length) {
-              activeScope = state.folders[0].id;
+            if (activeScope === "all") {
+              if (folders.length) {
+                activeScope = folders[0].id;
+                activeTab = "upload";
+                renderAll();
+              } else openModal("createFolderModal");
+            } else {
+              activeTab = "upload";
+              renderAll();
             }
-            activeTab = "upload";
-            renderAll();
           });
 
-        // Search
         const searchInput = document.getElementById("searchInput");
         const clearSearchBtn = document.getElementById("clearSearchBtn");
         searchInput.addEventListener("input", () => {
@@ -1983,7 +1690,6 @@
           if (window.lucide) lucide.createIcons();
         });
 
-        // Dropzone
         const dropzone = document.getElementById("dropzone");
         const fileInput = document.getElementById("videoFileInput");
         dropzone.addEventListener("click", (e) => {
@@ -1997,30 +1703,28 @@
         fileInput.addEventListener("change", () => {
           if (fileInput.files?.[0]) handleFileSelected(fileInput.files[0]);
         });
-        ["dragenter", "dragover"].forEach((evt) => {
+        ["dragenter", "dragover"].forEach((evt) =>
           dropzone.addEventListener(evt, (e) => {
             e.preventDefault();
             dropzone.classList.add("drag-active");
-          });
-        });
-        ["dragleave", "drop"].forEach((evt) => {
+          }),
+        );
+        ["dragleave", "drop"].forEach((evt) =>
           dropzone.addEventListener(evt, (e) => {
             e.preventDefault();
             dropzone.classList.remove("drag-active");
-          });
-        });
+          }),
+        );
         dropzone.addEventListener("drop", (e) => {
           const f = e.dataTransfer?.files?.[0];
           if (f) handleFileSelected(f);
         });
-
         document
           .getElementById("removeSelectedFileBtn")
           .addEventListener("click", (e) => {
             e.stopPropagation();
             clearSelectedFile();
           });
-
         document
           .getElementById("resetTitleFromFileBtn")
           .addEventListener("click", () => {
@@ -2034,76 +1738,59 @@
         document
           .getElementById("cleanTitleBtn")
           .addEventListener("click", () => {
-            const input = document.getElementById("titleInput");
-            input.value = input.value
+            const el = document.getElementById("titleInput");
+            el.value = el.value
               .replace(/[_-]+/g, " ")
               .replace(/\s+/g, " ")
               .trim();
             renderHashtagControls();
           });
-
         document
           .getElementById("titleInput")
           .addEventListener("input", renderHashtagControls);
-
         document
           .getElementById("autoHashtagToggle")
           .addEventListener("change", (e) => {
-            state.settings.autoHashtagEnabled = e.target.checked;
-            saveState();
+            prefs.autoHashtagEnabled = e.target.checked;
+            savePrefs();
             renderHashtagControls();
           });
-
         document
           .getElementById("autoHashtagInput")
           .addEventListener("input", (e) => {
-            state.settings.autoHashtags = e.target.value;
-            saveState();
+            prefs.autoHashtags = e.target.value;
+            savePrefs();
             renderHashtagControls();
           });
-
         document
           .getElementById("applyHashtagNowBtn")
           .addEventListener("click", () => {
-            const titleInput = document.getElementById("titleInput");
-            const tags = (
-              document.getElementById("autoHashtagInput").value || ""
-            ).trim();
-            if (!tags) {
-              showToast("Hãy nhập hashtag trước khi chèn.", "error");
-              return;
-            }
-            const cur = titleInput.value.trim();
-            if (cur && cur.toLowerCase().includes(tags.toLowerCase())) {
-              showToast("Tiêu đề đã có sẵn cụm hashtag này.");
-              return;
-            }
-            titleInput.value = cur ? `${cur} ${tags}` : tags;
+            const el = document.getElementById("titleInput");
+            const tags = prefs.autoHashtags.trim();
+            if (!tags) return showToast("Hãy nhập hashtag trước.", "error");
+            const cur = el.value.trim();
+            if (cur.toLowerCase().includes(tags.toLowerCase()))
+              return showToast("Tiêu đề đã có sẵn hashtag này.");
+            el.value = cur ? `${cur} ${tags}` : tags;
             renderHashtagControls();
-            showToast("Đã chèn hashtag vào tiêu đề!");
           });
-
         document
           .getElementById("saveToCloudBtn")
           .addEventListener("click", uploadToCloudinary);
-        document
-          .getElementById("saveLocalPreviewBtn")
-          .addEventListener("click", saveLocalPreview);
 
-        // Modals close buttons
-        document.querySelectorAll("[data-close-modal]").forEach((btn) => {
-          btn.addEventListener("click", () =>
-            closeModal(btn.getAttribute("data-close-modal")),
+        document
+          .querySelectorAll("[data-close-modal]")
+          .forEach((btn) =>
+            btn.addEventListener("click", () =>
+              closeModal(btn.getAttribute("data-close-modal")),
+            ),
           );
-        });
 
         // Create Folder
         const newFolderNameInput =
           document.getElementById("newFolderNameInput");
         const newFolderSlugInput =
           document.getElementById("newFolderSlugInput");
-        let userEditedSlug = false;
-
         document
           .getElementById("openCreateFolderBtn")
           .addEventListener("click", () => {
@@ -2122,83 +1809,47 @@
         });
         document
           .getElementById("createFolderForm")
-          .addEventListener("submit", (e) => {
+          .addEventListener("submit", async (e) => {
             e.preventDefault();
             const name = newFolderNameInput.value.trim();
+            const slug = slugify(newFolderSlugInput.value.trim() || name);
             if (!name) return;
-            const baseSlug = slugify(newFolderSlugInput.value.trim() || name);
-            let slug = baseSlug;
-            let i = 2;
-            while (state.folders.some((f) => f.slug === slug)) {
-              slug = `${baseSlug}-${i++}`;
+            const btn = document.getElementById("createFolderSubmitBtn");
+            btn.disabled = true;
+            try {
+              const res = await fetch("/api/cloudinary?action=create_folder", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name, slug }),
+              });
+              const data = await res.json();
+              if (!res.ok)
+                throw new Error(data.error || "Không tạo được thư mục.");
+              closeModal("createFolderModal");
+              activeScope = data.folder.id;
+              activeTab = "upload";
+              showToast(`Đã tạo thư mục "${name}" trên Cloudinary!`);
+              await initAndSync();
+            } catch (err) {
+              showToast(err.message, "error");
+            } finally {
+              btn.disabled = false;
             }
-            const id = slug;
-            state.folders.push({ id, name, slug, isDefault: false });
-            activeScope = id;
-            activeTab = "upload";
-            saveState();
-            closeModal("createFolderModal");
-            renderAll();
-            showToast(`Đã tạo thư mục "${name}"`);
           });
 
         // Rename Folder Helpers & Listeners
-        const renameFolderNameInput = document.getElementById(
-          "renameFolderNameInput",
-        );
-        const renameFolderSlugInput = document.getElementById(
-          "renameFolderSlugInput",
-        );
-
         function openRenameFolderModal(folderId) {
-          const folder = state.folders.find((f) => f.id === folderId);
+          const folder = folders.find((f) => f.id === folderId);
           if (!folder) return;
           editingFolderId = folder.id;
-          userEditedRenameSlug = false;
-          renameFolderNameInput.value = folder.name;
-          renameFolderSlugInput.value = folder.slug;
+          const input = document.getElementById("renameFolderNameInput");
+          input.value = getFolderDisplayName(folder);
           openModal("renameFolderModal");
           setTimeout(() => {
-            renameFolderNameInput.focus();
-            renameFolderNameInput.select();
+            input.focus();
+            input.select();
           }, 50);
         }
-
-        renameFolderNameInput.addEventListener("input", () => {
-          if (!userEditedRenameSlug)
-            renameFolderSlugInput.value = slugify(renameFolderNameInput.value);
-        });
-        renameFolderSlugInput.addEventListener("input", () => {
-          userEditedRenameSlug = true;
-        });
-
-        document
-          .getElementById("renameFolderForm")
-          .addEventListener("submit", (e) => {
-            e.preventDefault();
-            const folder = state.folders.find((f) => f.id === editingFolderId);
-            if (!folder) return;
-            const newName = renameFolderNameInput.value.trim();
-            if (!newName) return;
-            const baseSlug = slugify(
-              renameFolderSlugInput.value.trim() || newName,
-            );
-            let newSlug = baseSlug;
-            let i = 2;
-            while (
-              state.folders.some(
-                (f) => f.id !== folder.id && f.slug === newSlug,
-              )
-            ) {
-              newSlug = `${baseSlug}-${i++}`;
-            }
-            folder.name = newName;
-            folder.slug = newSlug;
-            saveState();
-            closeModal("renameFolderModal");
-            renderAll();
-            showToast(`Đã đổi tên thư mục thành "${newName}"`);
-          });
 
         document
           .getElementById("renameFolderBtn")
@@ -2206,28 +1857,57 @@
             if (activeScope !== "all") openRenameFolderModal(activeScope);
           });
 
+        document
+          .getElementById("renameFolderForm")
+          .addEventListener("submit", (e) => {
+            e.preventDefault();
+            const folder = folders.find((f) => f.id === editingFolderId);
+            const newName = document
+              .getElementById("renameFolderNameInput")
+              .value.trim();
+            if (!folder || !newName) return;
+            prefs.folderNames = prefs.folderNames || {};
+            prefs.folderNames[folder.id] = newName;
+            savePrefs();
+            closeModal("renameFolderModal");
+            renderAll();
+            showToast(`Đã đổi tên hiển thị thành "${newName}"`);
+          });
+
         // Delete Folder Helper & Listener
         function promptDeleteFolder(folderId) {
-          const folder = state.folders.find((f) => f.id === folderId);
-          if (!folder || state.folders.length <= 1) return;
-          const count = state.videos.filter(
-            (v) => v.folderId === folder.id,
-          ).length;
+          const folder = folders.find((f) => f.id === folderId);
+          if (!folder) return;
+          const count = videos.filter((v) => v.folderId === folder.id).length;
+          if (count > 0) {
+            showToast(
+              `Thư mục còn ${count} video — hãy xóa video bên trong trước khi xóa thư mục.`,
+              "error",
+            );
+            return;
+          }
           openConfirm(
-            `Xóa thư mục "${folder.name}"?`,
-            count > 0
-              ? `Thư mục đang có ${count} video. Xóa sẽ gỡ thư mục và danh sách thẻ này khỏi web.`
-              : "Thư mục trống này sẽ được xóa khỏi danh sách.",
-            () => {
-              state.folders = state.folders.filter((f) => f.id !== folder.id);
-              state.videos = state.videos.filter(
-                (v) => v.folderId !== folder.id,
-              );
-              if (activeScope === folder.id)
-                activeScope = state.folders[0]?.id || "all";
-              saveState();
-              renderAll();
-              showToast(`Đã xóa thư mục "${folder.name}"`);
+            `Xóa thư mục "${getFolderDisplayName(folder)}"?`,
+            "Thư mục rỗng này sẽ được xóa khỏi Cloudinary.",
+            async () => {
+              try {
+                const res = await fetch(
+                  "/api/cloudinary?action=delete_folder",
+                  {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ slug: folder.slug }),
+                  },
+                );
+                const data = await res.json();
+                if (!res.ok)
+                  throw new Error(data.error || "Không xóa được thư mục.");
+                if (activeScope === folder.id) activeScope = "all";
+                showToast("Đã xóa thư mục rỗng trên Cloudinary!");
+                await initAndSync();
+              } catch (err) {
+                showToast(err.message, "error");
+              }
             },
           );
         }
@@ -2238,146 +1918,74 @@
             if (activeScope !== "all") promptDeleteFolder(activeScope);
           });
 
-        // Settings Modal
-        function openSettings() {
-          document.getElementById("cloudNameInput").value =
-            state.settings.cloudName;
-          document.getElementById("uploadPresetInput").value =
-            state.settings.uploadPreset;
-          document.getElementById("rootFolderInput").value =
-            state.settings.rootFolder;
-          openModal("settingsModal");
-        }
-        document
-          .getElementById("openSettingsHeaderBtn")
-          .addEventListener("click", openSettings);
-        document
-          .getElementById("openSettingsSideBtn")
-          .addEventListener("click", () => {
-            closeMobileSidebar();
-            openSettings();
-          });
-        document
-          .getElementById("bannerSettingsBtn")
-          .addEventListener("click", openSettings);
-
-        document
-          .getElementById("settingsForm")
-          .addEventListener("submit", (e) => {
-            e.preventDefault();
-            state.settings.cloudName = document
-              .getElementById("cloudNameInput")
-              .value.trim();
-            state.settings.uploadPreset = document
-              .getElementById("uploadPresetInput")
-              .value.trim();
-            state.settings.rootFolder = document
-              .getElementById("rootFolderInput")
-              .value.trim();
-            saveState();
-            closeModal("settingsModal");
-            renderAll();
-            showToast(
-              isCloudinaryReady()
-                ? "Đã lưu cấu hình Cloudinary!"
-                : "Đã cập nhật cài đặt",
-            );
-          });
-
-        document
-          .getElementById("clearCloudinaryConfigBtn")
-          .addEventListener("click", () => {
-            state.settings = {
-              ...state.settings,
-              cloudName: "",
-              uploadPreset: "",
-              rootFolder: "",
-            };
-            saveState();
-            closeModal("settingsModal");
-            renderAll();
-            showToast("Đã xóa cấu hình Cloudinary");
-          });
-
-        // Edit Title Modal
+        // Edit Title (sync directly to Cloudinary context)
         document
           .getElementById("editTitleForm")
-          .addEventListener("submit", (e) => {
+          .addEventListener("submit", async (e) => {
             e.preventDefault();
-            const newTitle = document
+            if (!editingVideo) return;
+            const rawNewTitle = document
               .getElementById("editTitleTextarea")
               .value.trim();
-            if (!editingVideoId || !newTitle) return;
-            const v = state.videos.find((item) => item.id === editingVideoId);
-            if (v) {
-              v.title = newTitle;
-              saveState();
+            if (!rawNewTitle) return;
+            const newTitle = composeFinalTitle(rawNewTitle);
+            const btn = document.getElementById("editTitleSubmitBtn");
+            btn.disabled = true;
+            try {
+              const res = await fetch("/api/cloudinary?action=update_title", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  publicId: editingVideo.publicId,
+                  title: newTitle,
+                }),
+              });
+              const data = await res.json();
+              if (!res.ok)
+                throw new Error(data.error || "Không cập nhật được tiêu đề.");
+              editingVideo.title = data.title;
+              closeModal("editTitleModal");
               renderVideoGrid();
               if (window.lucide) lucide.createIcons();
-              showToast("Đã cập nhật tiêu đề");
+              showToast("Đã đồng bộ tiêu đề mới lên Cloudinary!");
+            } catch (err) {
+              showToast(err.message, "error");
+            } finally {
+              btn.disabled = false;
             }
-            closeModal("editTitleModal");
           });
 
-        // Backup / Restore
         document
-          .getElementById("openBackupBtn")
-          .addEventListener("click", () => {
-            closeMobileSidebar();
-            openModal("backupModal");
-          });
+          .getElementById("editTitleTextarea")
+          .addEventListener("input", renderHashtagControls);
         document
-          .getElementById("exportJsonBtn")
-          .addEventListener("click", () => {
-            const exportData = {
-              folders: state.folders,
-              videos: state.videos.filter((v) => v.source !== "local"),
-              exportedAt: new Date().toISOString(),
-            };
-            const blob = new Blob([JSON.stringify(exportData, null, 2)], {
-              type: "application/json",
-            });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = `cloudvideo-backup-${new Date().toISOString().slice(0, 10)}.json`;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            URL.revokeObjectURL(url);
-            showToast("Đã xuất file sao lưu JSON");
-          });
-        document
-          .getElementById("importJsonInput")
+          .getElementById("editAutoHashtagToggle")
           .addEventListener("change", (e) => {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = () => {
-              try {
-                const parsed = JSON.parse(String(reader.result));
-                if (
-                  !Array.isArray(parsed.folders) ||
-                  !Array.isArray(parsed.videos)
-                ) {
-                  throw new Error("bad format");
-                }
-                state.folders = parsed.folders;
-                state.videos = parsed.videos;
-                activeScope = state.folders[0]?.id || "all";
-                saveState();
-                closeModal("backupModal");
-                renderAll();
-                showToast("Đã khôi phục dữ liệu!");
-              } catch {
-                showToast("File JSON không đúng định dạng.", "error");
-              }
-            };
-            reader.readAsText(file);
-            e.target.value = "";
+            prefs.autoHashtagEnabled = e.target.checked;
+            savePrefs();
+            renderHashtagControls();
+          });
+        document
+          .getElementById("editAutoHashtagInput")
+          .addEventListener("input", (e) => {
+            prefs.autoHashtags = e.target.value;
+            savePrefs();
+            renderHashtagControls();
+          });
+        document
+          .getElementById("editApplyHashtagNowBtn")
+          .addEventListener("click", () => {
+            const el = document.getElementById("editTitleTextarea");
+            const tags = prefs.autoHashtags.trim();
+            if (!tags) return showToast("Hãy nhập hashtag trước.", "error");
+            const cur = el.value.trim();
+            if (cur.toLowerCase().includes(tags.toLowerCase()))
+              return showToast("Tiêu đề đã có sẵn hashtag này.");
+            el.value = cur ? `${cur} ${tags}` : tags;
+            renderHashtagControls();
+            showToast("Đã chèn hashtag vào tiêu đề!");
           });
 
-        // Confirm Modal
         document
           .getElementById("confirmCancelBtn")
           .addEventListener("click", () => {
@@ -2393,8 +2001,8 @@
             closeModal("confirmModal");
           });
 
-        // Initial render
-        renderAll();
+        // Start
+        initAndSync();
       })();
     </script>
   </body>

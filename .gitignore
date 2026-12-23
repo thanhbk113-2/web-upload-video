@@ -1,0 +1,35 @@
+# Phụ thuộc và cache cục bộ
+node_modules/
+.venv/
+venv/
+__pycache__/
+.cache/
+*.log
+
+# Cấu hình môi trường cục bộ
+.env
+.env.*
+!.env.example
+
+# Build và file tạm
+build/
+dist/
+coverage/
+*.tmp
+*.cache
+
+# File video và media nặng
+uploads/
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+*.flv
+*.wmv
+
+# Hệ điều hành và editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

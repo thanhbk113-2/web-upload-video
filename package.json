@@ -1,0 +1,9 @@
+{
+  "name": "cloudvideo-sync",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CloudVideo — Quản lý, tải lên và đồng bộ video theo thư mục trực tiếp trên Cloudinary (Vercel)",
+  "scripts": {
+    "dev": "node dev.js"
+  }
+}

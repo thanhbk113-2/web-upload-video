@@ -1,0 +1,320 @@
+// Vercel Serverless Function — Đồng bộ thư mục & video trực tiếp với Cloudinary
+// Không cần database ngoài, dùng các biến môi trường trên Vercel:
+//   CLOUDINARY_CLOUD_NAME      (bắt buộc)
+//   CLOUDINARY_API_KEY         (bắt buộc)
+//   CLOUDINARY_API_SECRET      (bắt buộc)
+//   CLOUDINARY_UPLOAD_PRESET   (bắt buộc - loại Unsigned, để trống ô Folder)
+//   CLOUDINARY_ROOT_FOLDER     (tùy chọn - mặc định: "video-upload")
+
+function getEnv() {
+  return {
+    cloudName: (process.env.CLOUDINARY_CLOUD_NAME || '').trim(),
+    apiKey: (process.env.CLOUDINARY_API_KEY || '').trim(),
+    apiSecret: (process.env.CLOUDINARY_API_SECRET || '').trim(),
+    uploadPreset: (process.env.CLOUDINARY_UPLOAD_PRESET || '').trim(),
+    rootFolder: (process.env.CLOUDINARY_ROOT_FOLDER || 'video-upload').trim().replace(/^\/+|\/+$/g, '')
+  };
+}
+
+function authHeader(apiKey, apiSecret) {
+  return 'Basic ' + Buffer.from(`${apiKey}:${apiSecret}`).toString('base64');
+}
+
+function encodePathSegments(p) {
+  return String(p || '')
+    .split('/')
+    .filter(Boolean)
+    .map(encodeURIComponent)
+    .join('/');
+}
+
+function sanitizeContextValue(val) {
+  // Cloudinary context syntax separates keys with '|' and key=value with '='
+  return String(val || '').replace(/\\/g, '').replace(/[|=]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function slugify(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd').replace(/Đ/g, 'D')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'thu-muc';
+}
+
+function prettyFolderName(slug) {
+  if (slug === 'video-hai') return 'Video hài';
+  if (slug === 'video-nhac') return 'Video nhạc';
+  if (slug === 'video-tu-tien') return 'Video tu tiên';
+  return slug
+    .split('-')
+    .filter(Boolean)
+    .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
+function makeThumbUrl(secureUrl) {
+  if (!secureUrl) return '';
+  return secureUrl
+    .replace('/video/upload/', '/video/upload/so_0,w_640,q_auto/')
+    .replace(/\.[^/.]+$/, '.jpg');
+}
+
+async function cldFetch(url, options = {}) {
+  const res = await fetch(url, options);
+  const text = await res.text();
+  let json = {};
+  try {
+    json = text ? JSON.parse(text) : {};
+  } catch {
+    json = { raw: text };
+  }
+  return { ok: res.ok, status: res.status, data: json };
+}
+
+module.exports = async function handler(req, res) {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+
+  const env = getEnv();
+  const isConfigured = Boolean(env.cloudName && env.apiKey && env.apiSecret && env.uploadPreset);
+  const baseUrl = `https://api.cloudinary.com/v1_1/${encodeURIComponent(env.cloudName)}`;
+  const action = (req.query?.action || '').toString();
+
+  // Public config endpoint (KHÔNG bao giờ trả apiSecret về trình duyệt)
+  if (req.method === 'GET' && action === 'config') {
+    return res.status(200).json({
+      configured: isConfigured,
+      cloudName: env.cloudName,
+      uploadPreset: env.uploadPreset,
+      rootFolder: env.rootFolder,
+      missing: [
+        !env.cloudName && 'CLOUDINARY_CLOUD_NAME',
+        !env.apiKey && 'CLOUDINARY_API_KEY',
+        !env.apiSecret && 'CLOUDINARY_API_SECRET',
+        !env.uploadPreset && 'CLOUDINARY_UPLOAD_PRESET'
+      ].filter(Boolean)
+    });
+  }
+
+  if (!isConfigured) {
+    return res.status(400).json({
+      error: 'Chưa cấu hình đủ biến môi trường Cloudinary trên Vercel.',
+      missing: [
+        !env.cloudName && 'CLOUDINARY_CLOUD_NAME',
+        !env.apiKey && 'CLOUDINARY_API_KEY',
+        !env.apiSecret && 'CLOUDINARY_API_SECRET',
+        !env.uploadPreset && 'CLOUDINARY_UPLOAD_PRESET'
+      ].filter(Boolean)
+    });
+  }
+
+  const headers = {
+    Authorization: authHeader(env.apiKey, env.apiSecret)
+  };
+
+  try {
+    // 1. ĐỒNG BỘ TOÀN BỘ THƯ MỤC & VIDEO TỪ CLOUDINARY
+    if (req.method === 'GET' && action === 'sync') {
+      const folderMap = new Map();
+
+      // Lấy danh sách thư mục con từ Cloudinary
+      const foldersUrl = env.rootFolder
+        ? `${baseUrl}/folders/${encodePathSegments(env.rootFolder)}`
+        : `${baseUrl}/folders`;
+
+      const fRes = await cldFetch(foldersUrl, { headers });
+      if (fRes.ok && Array.isArray(fRes.data.folders)) {
+        for (const f of fRes.data.folders) {
+          const slug = f.name;
+          if (!slug || slug === 'samples') continue;
+          folderMap.set(slug, {
+            id: slug,
+            name: prettyFolderName(slug),
+            slug,
+            path: f.path || (env.rootFolder ? `${env.rootFolder}/${slug}` : slug)
+          });
+        }
+      }
+
+      // Tìm tất cả video trong rootFolder (hoặc toàn bộ account nếu rootFolder trống)
+      const searchExpr = env.rootFolder
+        ? `resource_type:video AND (folder:"${env.rootFolder}/*" OR folder:"${env.rootFolder}" OR asset_folder:"${env.rootFolder}/*" OR asset_folder:"${env.rootFolder}")`
+        : 'resource_type:video';
+
+      const sRes = await cldFetch(`${baseUrl}/resources/search`, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          expression: searchExpr,
+          with_field: ['context', 'tags'],
+          max_results: 200,
+          sort_by: [{ created_at: 'desc' }]
+        })
+      });
+
+      if (!sRes.ok) {
+        return res.status(sRes.status).json({
+          error: sRes.data?.error?.message || 'Không thể lấy danh sách video từ Cloudinary.'
+        });
+      }
+
+      const resources = Array.isArray(sRes.data.resources) ? sRes.data.resources : [];
+      const videos = [];
+
+      for (const r of resources) {
+        const rawFolder = (r.asset_folder || r.folder || '').replace(/^\/+|\/+$/g, '');
+        let folderSlug = 'chung';
+
+        if (env.rootFolder) {
+          if (rawFolder.startsWith(env.rootFolder + '/')) {
+            folderSlug = rawFolder.slice(env.rootFolder.length + 1).split('/')[0] || 'chung';
+          } else if (rawFolder === env.rootFolder || !rawFolder) {
+            folderSlug = 'chung';
+          } else {
+            folderSlug = rawFolder.split('/')[0] || 'chung';
+          }
+        } else {
+          folderSlug = rawFolder ? rawFolder.split('/')[0] : 'chung';
+        }
+
+        if (!folderMap.has(folderSlug)) {
+          folderMap.set(folderSlug, {
+            id: folderSlug,
+            name: folderSlug === 'chung' ? 'Chưa phân loại' : prettyFolderName(folderSlug),
+            slug: folderSlug,
+            path: env.rootFolder && folderSlug !== 'chung'
+              ? `${env.rootFolder}/${folderSlug}`
+              : (env.rootFolder || folderSlug)
+          });
+        }
+
+        const customCaption = r.context?.caption || r.context?.custom?.caption || '';
+        const customFileName = r.context?.filename || r.context?.custom?.filename || '';
+        const fallbackName = r.display_name || (r.public_id ? r.public_id.split('/').pop() : 'video');
+        const ext = r.format ? `.${r.format}` : '.mp4';
+        const fileName = customFileName || (fallbackName.endsWith(ext) ? fallbackName : `${fallbackName}${ext}`);
+        const title = customCaption || fallbackName.replace(/\.[^/.]+$/, '');
+
+        videos.push({
+          id: r.asset_id || r.public_id,
+          publicId: r.public_id,
+          folderId: folderSlug,
+          title,
+          fileName,
+          sizeBytes: r.bytes || 0,
+          url: r.secure_url || r.url || '',
+          thumbnailUrl: makeThumbUrl(r.secure_url || r.url || ''),
+          source: 'cloudinary',
+          createdAt: r.created_at ? Date.parse(r.created_at) : Date.now()
+        });
+      }
+
+      // Luôn giữ tối thiểu thứ tự dễ nhìn
+      const folders = Array.from(folderMap.values()).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+
+      return res.status(200).json({
+        rootFolder: env.rootFolder,
+        folders,
+        videos,
+        syncedAt: new Date().toISOString()
+      });
+    }
+
+    // Parse JSON body cho POST
+    const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+
+    // 2. TẠO THƯ MỤC TRỰC TIẾP TRÊN CLOUDINARY
+    if (req.method === 'POST' && action === 'create_folder') {
+      const name = String(body.name || '').trim();
+      const slug = slugify(body.slug || name);
+      if (!name) return res.status(400).json({ error: 'Thiếu tên thư mục.' });
+
+      const fullPath = env.rootFolder ? `${env.rootFolder}/${slug}` : slug;
+      const cRes = await cldFetch(`${baseUrl}/folders/${encodePathSegments(fullPath)}`, {
+        method: 'POST',
+        headers
+      });
+
+      if (!cRes.ok) {
+        return res.status(cRes.status).json({
+          error: cRes.data?.error?.message || 'Không thể tạo thư mục trên Cloudinary.'
+        });
+      }
+
+      return res.status(200).json({
+        folder: { id: slug, name, slug, path: fullPath }
+      });
+    }
+
+    // 3. CẬP NHẬT TIÊU ĐỀ (CONTEXT CAPTION) TRỰC TIẾP TRÊN CLOUDINARY
+    if (req.method === 'POST' && action === 'update_title') {
+      const publicId = String(body.publicId || '').trim();
+      const title = sanitizeContextValue(body.title);
+      if (!publicId || !title) {
+        return res.status(400).json({ error: 'Thiếu publicId hoặc tiêu đề.' });
+      }
+
+      const form = new URLSearchParams();
+      form.append('context', `caption=${title}`);
+
+      const uRes = await cldFetch(`${baseUrl}/resources/video/upload/${encodePathSegments(publicId)}`, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: form.toString()
+      });
+
+      if (!uRes.ok) {
+        return res.status(uRes.status).json({
+          error: uRes.data?.error?.message || 'Không thể cập nhật tiêu đề trên Cloudinary.'
+        });
+      }
+
+      return res.status(200).json({ ok: true, title });
+    }
+
+    // 4. XÓA VIDEO TRỰC TIẾP TRÊN CLOUDINARY
+    if (req.method === 'POST' && action === 'delete_video') {
+      const publicId = String(body.publicId || '').trim();
+      if (!publicId) return res.status(400).json({ error: 'Thiếu publicId.' });
+
+      const dRes = await cldFetch(
+        `${baseUrl}/resources/video/upload?public_ids[]=${encodeURIComponent(publicId)}&invalidate=true`,
+        { method: 'DELETE', headers }
+      );
+
+      if (!dRes.ok) {
+        return res.status(dRes.status).json({
+          error: dRes.data?.error?.message || 'Không thể xóa video trên Cloudinary.'
+        });
+      }
+
+      return res.status(200).json({ ok: true });
+    }
+
+    // 5. XÓA THƯ MỤC RỖNG TRÊN CLOUDINARY
+    if (req.method === 'POST' && action === 'delete_folder') {
+      const slug = slugify(body.slug || '');
+      const fullPath = env.rootFolder ? `${env.rootFolder}/${slug}` : slug;
+      const dRes = await cldFetch(`${baseUrl}/folders/${encodePathSegments(fullPath)}`, {
+        method: 'DELETE',
+        headers
+      });
+
+      if (!dRes.ok) {
+        return res.status(dRes.status).json({
+          error: dRes.data?.error?.message || 'Không thể xóa thư mục (hãy xóa hết video bên trong trước).'
+        });
+      }
+
+      return res.status(200).json({ ok: true });
+    }
+
+    return res.status(404).json({ error: 'Action không hợp lệ.' });
+  } catch (err) {
+    return res.status(500).json({
+      error: 'Lỗi máy chủ đồng bộ Cloudinary: ' + (err?.message || 'Không xác định')
+    });
+  }
+};
