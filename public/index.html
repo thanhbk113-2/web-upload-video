@@ -498,14 +498,66 @@
   </div>
 
   <!-- Toast -->
-  <div id="toast" class="hidden fixed bottom-5 right-5 z-[60] px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg flex items-center gap-2 animate-fade-up">
+  <div id="toast" class="hidden fixed bottom-5 left-5 z-[60] px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg flex items-center gap-2 animate-fade-up">
     <i id="toastIcon" data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
     <span id="toastText"></span>
   </div>
 
+  <!-- FLOATING QUICK COPY NOTES POPUP -->
+  <div id="notesPopup" class="hidden fixed bottom-22 right-4 sm:right-5 z-40 w-[calc(100vw-2rem)] max-w-sm bg-white rounded-2xl shadow-2xl border border-blue-100 overflow-hidden animate-fade-up" style="bottom: 5.25rem;">
+    <div class="bg-[#eaf3fd] border-b border-blue-100 px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <i data-lucide="pin" class="w-4 h-4 text-blue-600 shrink-0"></i>
+        <h3 class="text-sm font-bold text-blue-700 truncate">Văn bản / link lưu sẵn</h3>
+      </div>
+      <div class="flex items-center gap-1 shrink-0">
+        <button id="notesSyncBtn" type="button" class="p-1.5 rounded-lg text-blue-600 hover:bg-white/70 transition" title="Đồng bộ ghi chú từ Cloudinary">
+          <i id="notesSyncIcon" data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+        </button>
+        <button id="notesCloseBtn" type="button" class="p-1.5 rounded-lg text-slate-500 hover:bg-white/70 transition" title="Đóng">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="p-3.5 space-y-3">
+      <form id="noteForm" class="space-y-2.5">
+        <textarea
+          id="noteInputTextarea"
+          rows="3"
+          placeholder="Ví dụ: https://example.com/link-luu-san&#10;(hỗ trợ xuống dòng)"
+          class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none resize-y max-h-40 transition"
+        ></textarea>
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <button id="noteSaveBtn" type="submit" class="px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 text-white text-xs sm:text-sm font-semibold transition">Lưu</button>
+            <button id="noteCancelEditBtn" type="button" class="hidden px-3 py-1.5 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100 transition">Hủy sửa</button>
+          </div>
+          <span id="notesSyncStatus" class="text-[11px] text-slate-400"></span>
+        </div>
+      </form>
+
+      <div id="notesList" class="space-y-2 max-h-64 overflow-y-auto scrollbar-thin pr-0.5"></div>
+    </div>
+  </div>
+
+  <!-- FLOATING QUICK NOTES BUTTON (Visible on all views) -->
+  <button
+    id="notesFabBtn"
+    type="button"
+    class="fixed bottom-5 right-4 sm:right-5 z-40 w-13 h-13 rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-lg flex items-center justify-center transition transform hover:scale-105 active:scale-95"
+    style="width: 3.25rem; height: 3.25rem;"
+    title="Văn bản / link lưu sẵn (Copy nhanh)"
+    aria-label="Mở ghi chú lưu sẵn"
+  >
+    <i id="notesFabIcon" data-lucide="pin" class="w-5 h-5"></i>
+    <span id="notesFabBadge" class="hidden absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center shadow">0</span>
+  </button>
+
   <script>
     (() => {
       const PREF_KEY = 'cloudvideo_sync_prefs_v1';
+      const NOTES_KEY = 'cloudvideo_notes_cache_v1';
 
       function loadPrefs() {
         try {
@@ -549,6 +601,11 @@
       let copyResetTimer = null;
       let toastTimer = null;
       let userEditedSlug = false;
+      let notes = (() => { try { const a = JSON.parse(localStorage.getItem(NOTES_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } })();
+      let notesOpen = false;
+      let editingNoteId = null;
+      let copiedNoteId = null;
+      let noteCopyTimer = null;
 
       function slugify(str) {
         return String(str || '')
@@ -665,6 +722,7 @@
           }
           const timeStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
           document.getElementById('lastSyncedText').textContent = `Đồng bộ lúc ${timeStr}`;
+          await loadNotesFromCloud(false);
         } catch (err) {
           setStatus(false, 'Lỗi kết nối API');
           showToast(err.message || 'Không thể đồng bộ Cloudinary.', 'error');
@@ -698,6 +756,7 @@
         renderHashtagControls();
         renderViews();
         renderVideoGrid();
+        renderNotesUI();
         if (window.lucide) lucide.createIcons();
       }
 
@@ -1349,7 +1408,218 @@
       document.getElementById('confirmCancelBtn').addEventListener('click', () => { pendingConfirmAction = null; closeModal('confirmModal'); });
       document.getElementById('confirmOkBtn').addEventListener('click', () => { if (typeof pendingConfirmAction === 'function') pendingConfirmAction(); pendingConfirmAction = null; closeModal('confirmModal'); });
 
+      // Quick Copy Notes (Synced with Cloudinary _cloudvideo_notes.json)
+      function saveNotesLocalCache() {
+        try { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); } catch {}
+      }
+
+      async function loadNotesFromCloud(showToastOnDone = false) {
+        if (!config.configured) return;
+        const icon = document.getElementById('notesSyncIcon');
+        const statusEl = document.getElementById('notesSyncStatus');
+        if (icon) icon.classList.add('animate-spin');
+        try {
+          const res = await fetch('/api/cloudinary?action=get_notes');
+          if (!res.ok) return;
+          const data = await res.json();
+          if (Array.isArray(data.notes)) {
+            notes = data.notes;
+            saveNotesLocalCache();
+            renderNotesUI();
+            if (window.lucide) lucide.createIcons({ nodes: [document.getElementById('notesPopup'), document.getElementById('notesFabBtn')] });
+          }
+          if (statusEl) statusEl.textContent = 'Đã đồng bộ mây';
+          if (showToastOnDone) showToast('Đã đồng bộ ghi chú từ Cloudinary!');
+        } catch {
+          if (statusEl) statusEl.textContent = 'Dùng bản nhớ tạm';
+        } finally {
+          if (icon) icon.classList.remove('animate-spin');
+        }
+      }
+
+      async function persistNotesToCloud(nextNotes) {
+        notes = nextNotes;
+        saveNotesLocalCache();
+        renderNotesUI();
+        if (window.lucide) lucide.createIcons({ nodes: [document.getElementById('notesPopup'), document.getElementById('notesFabBtn')] });
+
+        if (!config.configured) {
+          showToast('Đã lưu tạm trên trình duyệt (chưa cấu hình Cloudinary)');
+          return;
+        }
+        const statusEl = document.getElementById('notesSyncStatus');
+        if (statusEl) statusEl.textContent = 'Đang lưu mây...';
+        try {
+          const res = await fetch('/api/cloudinary?action=save_notes', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ notes })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Không lưu được lên Cloudinary.');
+          if (Array.isArray(data.notes)) {
+            notes = data.notes;
+            saveNotesLocalCache();
+          }
+          if (statusEl) statusEl.textContent = 'Đã đồng bộ mây';
+        } catch (err) {
+          if (statusEl) statusEl.textContent = 'Lỗi lưu mây';
+          showToast(err.message || 'Lỗi lưu ghi chú lên Cloudinary.', 'error');
+        }
+      }
+
+      function renderNotesUI() {
+        const badge = document.getElementById('notesFabBadge');
+        const list = document.getElementById('notesList');
+        const saveBtn = document.getElementById('noteSaveBtn');
+        const cancelBtn = document.getElementById('noteCancelEditBtn');
+        if (!badge || !list) return;
+
+        badge.textContent = notes.length;
+        badge.classList.toggle('hidden', notes.length === 0 || notesOpen);
+        saveBtn.textContent = editingNoteId ? 'Cập nhật' : 'Lưu';
+        cancelBtn.classList.toggle('hidden', !editingNoteId);
+
+        if (notes.length === 0) {
+          list.innerHTML = '<div class="text-center py-5 text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl">Chưa có ghi chú nào. Nhập văn bản / link ở trên rồi bấm Lưu.</div>';
+          return;
+        }
+
+        list.innerHTML = notes.map(n => {
+          const isCopied = copiedNoteId === n.id;
+          return `
+            <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3 flex items-start justify-between gap-2.5">
+              <div class="text-xs sm:text-sm text-slate-800 whitespace-pre-wrap break-words flex-1 min-w-0 max-h-28 overflow-y-auto scrollbar-thin leading-relaxed">${escapeHtml(n.text)}</div>
+              <div class="flex flex-col gap-1 shrink-0">
+                <button
+                  type="button"
+                  data-copy-note-id="${escapeHtml(n.id)}"
+                  class="copy-note-btn inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
+                    isCopied ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-white text-blue-600 border-slate-200 hover:border-blue-300 hover:bg-blue-50'
+                  }"
+                  title="Copy toàn bộ nội dung"
+                >
+                  <i data-lucide="${isCopied ? 'check' : 'copy'}" class="w-3 h-3"></i>
+                  <span>${isCopied ? 'Đã copy!' : 'Copy'}</span>
+                </button>
+                <div class="flex items-center justify-end gap-1">
+                  <button
+                    type="button"
+                    data-edit-note-id="${escapeHtml(n.id)}"
+                    class="edit-note-btn p-1 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-blue-600 hover:border-blue-300 transition"
+                    title="Sửa ghi chú"
+                  >
+                    <i data-lucide="pencil" class="w-3 h-3"></i>
+                  </button>
+                  <button
+                    type="button"
+                    data-delete-note-id="${escapeHtml(n.id)}"
+                    class="delete-note-btn p-1 rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-red-600 hover:border-red-300 transition"
+                    title="Xóa ghi chú"
+                  >
+                    <i data-lucide="trash-2" class="w-3 h-3"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        list.querySelectorAll('.copy-note-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-copy-note-id');
+            const note = notes.find(x => x.id === id);
+            if (!note) return;
+            copyTextToClipboard(note.text).then(() => {
+              copiedNoteId = id;
+              renderNotesUI();
+              if (window.lucide) lucide.createIcons({ nodes: [list] });
+              clearTimeout(noteCopyTimer);
+              noteCopyTimer = setTimeout(() => {
+                copiedNoteId = null;
+                renderNotesUI();
+                if (window.lucide) lucide.createIcons({ nodes: [list] });
+              }, 1600);
+            });
+          });
+        });
+
+        list.querySelectorAll('.edit-note-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-edit-note-id');
+            const note = notes.find(x => x.id === id);
+            if (!note) return;
+            editingNoteId = id;
+            const ta = document.getElementById('noteInputTextarea');
+            ta.value = note.text;
+            ta.focus();
+            renderNotesUI();
+            if (window.lucide) lucide.createIcons({ nodes: [document.getElementById('notesPopup')] });
+          });
+        });
+
+        list.querySelectorAll('.delete-note-btn').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const id = btn.getAttribute('data-delete-note-id');
+            if (editingNoteId === id) {
+              editingNoteId = null;
+              document.getElementById('noteInputTextarea').value = '';
+            }
+            const next = notes.filter(x => x.id !== id);
+            await persistNotesToCloud(next);
+            showToast('Đã xóa ghi chú');
+          });
+        });
+      }
+
+      function toggleNotesPopup(forceOpen) {
+        notesOpen = typeof forceOpen === 'boolean' ? forceOpen : !notesOpen;
+        document.getElementById('notesPopup').classList.toggle('hidden', !notesOpen);
+        document.getElementById('notesFabIcon').setAttribute('data-lucide', notesOpen ? 'x' : 'pin');
+        renderNotesUI();
+        if (window.lucide) lucide.createIcons({ nodes: [document.getElementById('notesPopup'), document.getElementById('notesFabBtn')] });
+        if (notesOpen) {
+          document.getElementById('noteInputTextarea').focus();
+        }
+      }
+
+      document.getElementById('notesFabBtn').addEventListener('click', () => toggleNotesPopup());
+      document.getElementById('notesCloseBtn').addEventListener('click', () => toggleNotesPopup(false));
+      document.getElementById('notesSyncBtn').addEventListener('click', () => loadNotesFromCloud(true));
+      document.getElementById('noteCancelEditBtn').addEventListener('click', () => {
+        editingNoteId = null;
+        document.getElementById('noteInputTextarea').value = '';
+        renderNotesUI();
+      });
+
+      document.getElementById('noteForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const ta = document.getElementById('noteInputTextarea');
+        const text = ta.value;
+        if (!text.trim()) {
+          showToast('Vui lòng nhập nội dung trước khi lưu.', 'error');
+          return;
+        }
+        const saveBtn = document.getElementById('noteSaveBtn');
+        saveBtn.disabled = true;
+        try {
+          let next;
+          if (editingNoteId) {
+            next = notes.map(n => n.id === editingNoteId ? { ...n, text, updatedAt: Date.now() } : n);
+            editingNoteId = null;
+          } else {
+            next = [{ id: 'note-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), text, updatedAt: Date.now() }, ...notes];
+          }
+          ta.value = '';
+          await persistNotesToCloud(next);
+          showToast('Đã lưu & đồng bộ ghi chú!');
+        } finally {
+          saveBtn.disabled = false;
+        }
+      });
+
       // Start
+      renderNotesUI();
       initAndSync();
     })();
   </script>
