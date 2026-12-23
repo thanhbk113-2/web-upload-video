@@ -1064,12 +1064,26 @@
           );
         }
 
-        function sanitizeContext(val) {
+        function stripNonBmpChars(val) {
           return String(val || "")
+            .replace(/[\u{10000}-\u{10FFFF}]/gu, "")
+            .trim();
+        }
+
+        function sanitizeContext(val) {
+          return stripNonBmpChars(val)
             .replace(/\\/g, "")
             .replace(/[|=]/g, " ")
             .replace(/\s+/g, " ")
             .trim();
+        }
+
+        function encodeB64Utf8(val) {
+          const bytes = new TextEncoder().encode(String(val || ""));
+          let bin = "";
+          for (let i = 0; i < bytes.length; i++)
+            bin += String.fromCharCode(bytes[i]);
+          return btoa(bin).replace(/=+$/g, "");
         }
 
         function stripExtension(name) {
@@ -1841,16 +1855,18 @@
           );
           const safeCaption = sanitizeContext(finalTitle);
           const safeFileName = sanitizeContext(selectedFile.name);
+          const ctxParts = [];
+          if (safeCaption) ctxParts.push(`caption=${safeCaption}`);
+          ctxParts.push(`caption_b64=${encodeB64Utf8(finalTitle)}`);
+          if (safeFileName) ctxParts.push(`filename=${safeFileName}`);
+          ctxParts.push(`filename_b64=${encodeB64Utf8(selectedFile.name)}`);
 
           const formData = new FormData();
           formData.append("file", selectedFile);
           formData.append("upload_preset", config.uploadPreset);
           formData.append("folder", folder.path);
           formData.append("asset_folder", folder.path);
-          formData.append(
-            "context",
-            `caption=${safeCaption}|filename=${safeFileName}`,
-          );
+          formData.append("context", ctxParts.join("|"));
 
           const xhr = new XMLHttpRequest();
           xhr.open(
