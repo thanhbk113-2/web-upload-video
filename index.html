@@ -467,6 +467,53 @@
                 Tự động lấy tên file (bỏ đuôi .mp4/.mov) và cho phép sửa thoải
                 mái trước khi lưu.
               </p>
+
+              <!-- Auto-append Hashtags Option -->
+              <div
+                class="mt-2.5 rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2.5"
+              >
+                <div class="flex items-center justify-between gap-3">
+                  <label
+                    for="autoHashtagToggle"
+                    class="flex items-center gap-2.5 cursor-pointer select-none"
+                  >
+                    <input
+                      id="autoHashtagToggle"
+                      type="checkbox"
+                      class="sr-only peer"
+                    />
+                    <div
+                      class="relative w-9 h-5 bg-slate-300 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-200 rounded-full peer peer-checked:bg-blue-600 after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"
+                    ></div>
+                    <span class="text-xs sm:text-sm font-medium text-slate-800"
+                      >Tự động nối thêm hashtag vào tiêu đề</span
+                    >
+                  </label>
+                  <button
+                    id="applyHashtagNowBtn"
+                    type="button"
+                    class="text-xs font-medium text-blue-600 hover:text-blue-700 hover:underline shrink-0"
+                    title="Chèn hashtag trực tiếp vào ô tiêu đề phía trên"
+                  >
+                    Chèn ngay
+                  </button>
+                </div>
+                <div id="autoHashtagBody" class="space-y-1.5">
+                  <input
+                    id="autoHashtagInput"
+                    type="text"
+                    placeholder="#cat #cats #meme #memes #catmeme #memecat"
+                    class="w-full px-3 py-2 text-xs sm:text-sm rounded-lg bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition"
+                  />
+                  <div
+                    id="hashtagPreviewWrap"
+                    class="hidden text-[11px] text-slate-600 bg-blue-50/70 border border-blue-100 rounded-lg px-2.5 py-1.5 break-words"
+                  >
+                    <span class="font-semibold text-blue-700">Khi lưu:</span>
+                    <span id="hashtagPreviewText"></span>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <!-- Progress Bar -->
@@ -996,6 +1043,8 @@
             cloudName: "",
             uploadPreset: "",
             rootFolder: "",
+            autoHashtagEnabled: false,
+            autoHashtags: "#cat #cats #meme #memes #catmeme #memecat",
           },
         };
 
@@ -1015,6 +1064,13 @@
                 cloudName: parsed.settings?.cloudName || "",
                 uploadPreset: parsed.settings?.uploadPreset || "",
                 rootFolder: parsed.settings?.rootFolder || "",
+                autoHashtagEnabled: Boolean(
+                  parsed.settings?.autoHashtagEnabled,
+                ),
+                autoHashtags:
+                  typeof parsed.settings?.autoHashtags === "string"
+                    ? parsed.settings.autoHashtags
+                    : "#cat #cats #meme #memes #catmeme #memecat",
               },
             };
           } catch {
@@ -1074,6 +1130,38 @@
         function stripExtension(filename) {
           const idx = filename.lastIndexOf(".");
           return idx > 0 ? filename.slice(0, idx) : filename;
+        }
+
+        function composeFinalTitle(rawTitle) {
+          const base = String(rawTitle || "").trim();
+          const tags = String(state.settings.autoHashtags || "").trim();
+          if (!state.settings.autoHashtagEnabled || !tags) return base;
+          if (!base) return tags;
+          if (base.toLowerCase().includes(tags.toLowerCase())) return base;
+          return `${base} ${tags}`;
+        }
+
+        function renderHashtagControls() {
+          const toggle = document.getElementById("autoHashtagToggle");
+          const input = document.getElementById("autoHashtagInput");
+          const wrap = document.getElementById("hashtagPreviewWrap");
+          const text = document.getElementById("hashtagPreviewText");
+          const titleInput = document.getElementById("titleInput");
+          if (!toggle || !input) return;
+
+          toggle.checked = Boolean(state.settings.autoHashtagEnabled);
+          if (document.activeElement !== input) {
+            input.value = state.settings.autoHashtags || "";
+          }
+
+          const rawTitle = titleInput ? titleInput.value.trim() : "";
+          const tags = (state.settings.autoHashtags || "").trim();
+          if (state.settings.autoHashtagEnabled && tags && rawTitle) {
+            text.textContent = composeFinalTitle(rawTitle);
+            wrap.classList.remove("hidden");
+          } else {
+            wrap.classList.add("hidden");
+          }
         }
 
         function formatBytes(bytes) {
@@ -1167,6 +1255,7 @@
           renderHeaderAndTabs();
           renderViewVisibility();
           renderVideoGrid();
+          renderHashtagControls();
           if (window.lucide) lucide.createIcons();
         }
 
@@ -1617,6 +1706,7 @@
             .getElementById("resetTitleFromFileBtn")
             .classList.remove("hidden");
           document.getElementById("cleanTitleBtn").classList.remove("hidden");
+          renderHashtagControls();
         }
 
         function clearSelectedFile() {
@@ -1635,6 +1725,7 @@
             .classList.add("hidden");
           document.getElementById("cleanTitleBtn").classList.add("hidden");
           document.getElementById("titleInput").value = "";
+          renderHashtagControls();
           hideUploadError();
         }
 
@@ -1681,9 +1772,10 @@
             openModal("settingsModal");
             return;
           }
-          const title =
+          const title = composeFinalTitle(
             document.getElementById("titleInput").value.trim() ||
-            stripExtension(selectedFile.name);
+              stripExtension(selectedFile.name),
+          );
           const folder = state.folders.find((f) => f.id === activeScope);
           if (!folder) return;
 
@@ -1695,6 +1787,7 @@
           formData.append("file", selectedFile);
           formData.append("upload_preset", preset);
           formData.append("folder", cloudFolder);
+          formData.append("asset_folder", cloudFolder);
 
           const xhr = new XMLHttpRequest();
           xhr.open(
@@ -1793,9 +1886,10 @@
           }
           const folder = state.folders.find((f) => f.id === activeScope);
           if (!folder) return;
-          const title =
+          const title = composeFinalTitle(
             document.getElementById("titleInput").value.trim() ||
-            stripExtension(selectedFile.name);
+              stripExtension(selectedFile.name),
+          );
           const blobUrl = URL.createObjectURL(selectedFile);
 
           state.videos.unshift({
@@ -1934,6 +2028,7 @@
               document.getElementById("titleInput").value = stripExtension(
                 selectedFile.name,
               );
+              renderHashtagControls();
             }
           });
         document
@@ -1944,6 +2039,48 @@
               .replace(/[_-]+/g, " ")
               .replace(/\s+/g, " ")
               .trim();
+            renderHashtagControls();
+          });
+
+        document
+          .getElementById("titleInput")
+          .addEventListener("input", renderHashtagControls);
+
+        document
+          .getElementById("autoHashtagToggle")
+          .addEventListener("change", (e) => {
+            state.settings.autoHashtagEnabled = e.target.checked;
+            saveState();
+            renderHashtagControls();
+          });
+
+        document
+          .getElementById("autoHashtagInput")
+          .addEventListener("input", (e) => {
+            state.settings.autoHashtags = e.target.value;
+            saveState();
+            renderHashtagControls();
+          });
+
+        document
+          .getElementById("applyHashtagNowBtn")
+          .addEventListener("click", () => {
+            const titleInput = document.getElementById("titleInput");
+            const tags = (
+              document.getElementById("autoHashtagInput").value || ""
+            ).trim();
+            if (!tags) {
+              showToast("Hãy nhập hashtag trước khi chèn.", "error");
+              return;
+            }
+            const cur = titleInput.value.trim();
+            if (cur && cur.toLowerCase().includes(tags.toLowerCase())) {
+              showToast("Tiêu đề đã có sẵn cụm hashtag này.");
+              return;
+            }
+            titleInput.value = cur ? `${cur} ${tags}` : tags;
+            renderHashtagControls();
+            showToast("Đã chèn hashtag vào tiêu đề!");
           });
 
         document
@@ -2151,6 +2288,7 @@
           .getElementById("clearCloudinaryConfigBtn")
           .addEventListener("click", () => {
             state.settings = {
+              ...state.settings,
               cloudName: "",
               uploadPreset: "",
               rootFolder: "",
