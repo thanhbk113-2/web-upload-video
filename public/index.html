@@ -83,9 +83,18 @@
         </button>
         <div class="flex items-center gap-2.5 shrink-0">
           <div
-            class="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm"
+            class="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm overflow-hidden shrink-0"
           >
-            <i data-lucide="cloud-upload" class="w-5 h-5"></i>
+            <img
+              src="/icon.png"
+              alt="CloudVideo"
+              class="w-full h-full object-cover"
+              onerror="
+                this.style.display = 'none';
+                this.nextElementSibling.classList.remove('hidden');
+              "
+            />
+            <i data-lucide="cloud-upload" class="w-5 h-5 hidden"></i>
           </div>
           <div class="leading-tight">
             <div
@@ -125,6 +134,14 @@
 
       <!-- Right Actions -->
       <div class="flex items-center gap-2 shrink-0">
+        <button
+          id="headerMobileUploadBtn"
+          class="sm:hidden flex items-center justify-center p-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition"
+          title="Tải video lên"
+          aria-label="Tải video lên"
+        >
+          <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+        </button>
         <button
           id="syncBtn"
           class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition"
@@ -525,6 +542,28 @@
 
         <!-- VIEW 2: SAVED CARDS -->
         <section id="savedView" class="animate-fade-up">
+          <!-- Status Filter Pills (Tất cả / Chưa đăng / Đã đăng) -->
+          <div
+            id="postedFilterBar"
+            class="flex flex-wrap items-center gap-2 mb-4"
+          >
+            <button
+              type="button"
+              data-posted-filter="all"
+              class="posted-filter-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition"
+            ></button>
+            <button
+              type="button"
+              data-posted-filter="unposted"
+              class="posted-filter-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition"
+            ></button>
+            <button
+              type="button"
+              data-posted-filter="posted"
+              class="posted-filter-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition"
+            ></button>
+          </div>
+
           <div
             id="videoGrid"
             class="grid grid-cols-1 md:grid-cols-2 gap-6"
@@ -982,6 +1021,7 @@
         let activeScope = "all";
         let activeTab = "saved";
         let searchQuery = "";
+        let postedFilter = "all"; // 'all' | 'unposted' | 'posted'
         let isSyncing = false;
         let selectedFile = null;
         let selectedPreviewUrl = "";
@@ -1417,10 +1457,32 @@
           const empty = document.getElementById("emptyState");
           const loading = document.getElementById("loadingState");
 
+          const scopeVideos = videos.filter(
+            (v) => activeScope === "all" || v.folderId === activeScope,
+          );
+          const postedCount = scopeVideos.filter((v) => v.posted).length;
+          const unpostedCount = scopeVideos.length - postedCount;
+          document.querySelectorAll(".posted-filter-btn").forEach((btn) => {
+            const mode = btn.getAttribute("data-posted-filter");
+            const active = postedFilter === mode;
+            if (mode === "all")
+              btn.textContent = `Tất cả (${scopeVideos.length})`;
+            if (mode === "unposted")
+              btn.textContent = `Chưa đăng (${unpostedCount})`;
+            if (mode === "posted") btn.textContent = `Đã đăng (${postedCount})`;
+            btn.className = `posted-filter-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition ${
+              active
+                ? mode === "posted"
+                  ? "bg-emerald-600 text-white border-emerald-600"
+                  : "bg-blue-600 text-white border-blue-600"
+                : "bg-white text-slate-600 border-slate-200 hover:border-blue-300 hover:text-blue-600"
+            }`;
+          });
+
           const q = searchQuery.trim().toLowerCase();
-          const filtered = videos.filter((v) => {
-            if (activeScope !== "all" && v.folderId !== activeScope)
-              return false;
+          const filtered = scopeVideos.filter((v) => {
+            if (postedFilter === "posted" && !v.posted) return false;
+            if (postedFilter === "unposted" && v.posted) return false;
             if (!q) return true;
             return (
               (v.title || "").toLowerCase().includes(q) ||
@@ -1483,8 +1545,21 @@
                     </div>
                   </div>
                   <div class="flex items-center gap-1 shrink-0">
-                    ${v.url ? `<a href="${escapeHtml(v.url)}" download="${escapeHtml(v.fileName)}" target="_blank" rel="noopener" class="p-2 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-blue-600 hover:border-blue-200 hover:bg-blue-50 transition" title="Tải về"><i data-lucide="download" class="w-4 h-4"></i></a>` : ""}
-                    <button data-delete-id="${escapeHtml(v.id)}" class="delete-video-btn p-2 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition" title="Xóa khỏi Cloudinary"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    <button
+                      type="button"
+                      data-toggle-posted-id="${escapeHtml(v.id)}"
+                      class="toggle-posted-btn inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition ${
+                        v.posted
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                          : "bg-white text-slate-500 border-slate-200 hover:border-emerald-300 hover:text-emerald-700"
+                      }"
+                      title="Đánh dấu đã đăng / chưa đăng (đồng bộ Cloudinary)"
+                    >
+                      <i data-lucide="${v.posted ? "check-circle-2" : "circle"}" class="w-3.5 h-3.5"></i>
+                      <span class="hidden sm:inline">${v.posted ? "Đã đăng" : "Chưa đăng"}</span>
+                    </button>
+                    ${v.url ? `<button type="button" data-dlcopy-id="${escapeHtml(v.id)}" class="dlcopy-video-btn inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-semibold transition" title="Copy tiêu đề & tải video trong 1 chạm"><i data-lucide="download" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Tải & Copy</span></button>` : ""}
+                    <button data-delete-id="${escapeHtml(v.id)}" class="delete-video-btn p-1.5 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition" title="Xóa khỏi Cloudinary"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                   </div>
                 </div>
               </div>
@@ -1537,6 +1612,91 @@
                   });
                   if (window.lucide) lucide.createIcons({ nodes: [grid] });
                 }, 1600);
+              });
+            });
+          });
+
+          grid.querySelectorAll(".toggle-posted-btn").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              const id = btn.getAttribute("data-toggle-posted-id");
+              const v = videos.find((item) => item.id === id);
+              if (!v) return;
+              const nextPosted = !v.posted;
+              btn.disabled = true;
+              try {
+                const res = await fetch(
+                  "/api/cloudinary?action=toggle_posted",
+                  {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      publicId: v.publicId,
+                      posted: nextPosted,
+                      title: v.title,
+                      fileName: v.fileName,
+                    }),
+                  },
+                );
+                const data = await res.json();
+                if (!res.ok)
+                  throw new Error(
+                    data.error || "Không cập nhật được trạng thái.",
+                  );
+                v.posted = nextPosted;
+                btn.className = `toggle-posted-btn inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition ${
+                  v.posted
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                    : "bg-white text-slate-500 border-slate-200 hover:border-emerald-300 hover:text-emerald-700"
+                }`;
+                btn.innerHTML = `<i data-lucide="${v.posted ? "check-circle-2" : "circle"}" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">${v.posted ? "Đã đăng" : "Chưa đăng"}</span>`;
+                if (window.lucide) lucide.createIcons({ nodes: [btn] });
+                // Update filter counts cleanly without interrupting playing video
+                const scopeV = videos.filter(
+                  (item) =>
+                    activeScope === "all" || item.folderId === activeScope,
+                );
+                const pCnt = scopeV.filter((item) => item.posted).length;
+                document
+                  .querySelectorAll(".posted-filter-btn")
+                  .forEach((fb) => {
+                    const m = fb.getAttribute("data-posted-filter");
+                    if (m === "all")
+                      fb.textContent = `Tất cả (${scopeV.length})`;
+                    if (m === "unposted")
+                      fb.textContent = `Chưa đăng (${scopeV.length - pCnt})`;
+                    if (m === "posted") fb.textContent = `Đã đăng (${pCnt})`;
+                  });
+                showToast(
+                  v.posted ? "Đã đánh dấu Đã đăng!" : "Đã chuyển về Chưa đăng",
+                );
+              } catch (err) {
+                showToast(err.message, "error");
+              } finally {
+                btn.disabled = false;
+              }
+            });
+          });
+
+          grid.querySelectorAll(".dlcopy-video-btn").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const id = btn.getAttribute("data-dlcopy-id");
+              const v = videos.find((item) => item.id === id);
+              if (!v || !v.url) return;
+              // Dùng cờ fl_attachment của Cloudinary để ép tải thẳng file về, không mở tab mới
+              const downloadUrl = v.url.includes("/video/upload/")
+                ? v.url.replace(
+                    "/video/upload/",
+                    "/video/upload/fl_attachment/",
+                  )
+                : v.url;
+              copyTextToClipboard(v.title).then(() => {
+                const a = document.createElement("a");
+                a.href = downloadUrl;
+                a.download = v.fileName || "video.mp4";
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                showToast("Đã copy tiêu đề & đang tải video!");
               });
             });
           });
@@ -1772,6 +1932,24 @@
             activeTab = "upload";
             renderAll();
           });
+        document
+          .getElementById("headerMobileUploadBtn")
+          .addEventListener("click", () => {
+            if (activeScope === "all") {
+              if (folders.length) activeScope = folders[0].id;
+              else return openModal("createFolderModal");
+            }
+            activeTab = "upload";
+            renderAll();
+          });
+        document.querySelectorAll(".posted-filter-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            postedFilter = btn.getAttribute("data-posted-filter");
+            activePlayingVideoId = null;
+            renderVideoGrid();
+            if (window.lucide) lucide.createIcons();
+          });
+        });
         document.getElementById("tabSavedBtn").addEventListener("click", () => {
           activeTab = "saved";
           renderAll();
@@ -2061,6 +2239,8 @@
                 body: JSON.stringify({
                   publicId: editingVideo.publicId,
                   title: newTitle,
+                  fileName: editingVideo.fileName,
+                  posted: Boolean(editingVideo.posted),
                 }),
               });
               const data = await res.json();
@@ -2226,9 +2406,35 @@
               const isFirst = idx === 0;
               const isLast = idx === notes.length - 1;
               return `
-            <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3 flex items-start justify-between gap-2.5">
+            <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5 flex items-center gap-2">
+              ${
+                notes.length > 1
+                  ? `
+                <div class="flex flex-col gap-0.5 shrink-0">
+                  <button
+                    type="button"
+                    data-move-up-idx="${idx}"
+                    ${isFirst ? "disabled" : ""}
+                    class="move-note-up-btn p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-white disabled:opacity-25 disabled:cursor-not-allowed transition"
+                    title="Đưa lên trên"
+                  >
+                    <i data-lucide="chevron-up" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <button
+                    type="button"
+                    data-move-down-idx="${idx}"
+                    ${isLast ? "disabled" : ""}
+                    class="move-note-down-btn p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-white disabled:opacity-25 disabled:cursor-not-allowed transition"
+                    title="Đưa xuống dưới"
+                  >
+                    <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              `
+                  : ""
+              }
               <div class="text-xs sm:text-sm text-slate-800 whitespace-pre-wrap break-words flex-1 min-w-0 max-h-28 overflow-y-auto scrollbar-thin leading-relaxed">${escapeHtml(n.text)}</div>
-              <div class="flex flex-col gap-1 shrink-0">
+              <div class="flex flex-col gap-1 shrink-0 items-end">
                 <button
                   type="button"
                   data-copy-note-id="${escapeHtml(n.id)}"
@@ -2242,35 +2448,11 @@
                   <i data-lucide="${isCopied ? "check" : "copy"}" class="w-3 h-3"></i>
                   <span>${isCopied ? "Đã copy!" : "Copy"}</span>
                 </button>
-                <div class="flex items-center justify-end gap-1">
-                  ${
-                    notes.length > 1
-                      ? `
-                    <button
-                      type="button"
-                      data-move-up-idx="${idx}"
-                      ${isFirst ? "disabled" : ""}
-                      class="move-note-up-btn p-1 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-blue-600 hover:border-blue-300 disabled:opacity-30 disabled:cursor-not-allowed transition"
-                      title="Đưa lên trên"
-                    >
-                      <i data-lucide="arrow-up" class="w-3 h-3"></i>
-                    </button>
-                    <button
-                      type="button"
-                      data-move-down-idx="${idx}"
-                      ${isLast ? "disabled" : ""}
-                      class="move-note-down-btn p-1 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-blue-600 hover:border-blue-300 disabled:opacity-30 disabled:cursor-not-allowed transition"
-                      title="Đưa xuống dưới"
-                    >
-                      <i data-lucide="arrow-down" class="w-3 h-3"></i>
-                    </button>
-                  `
-                      : ""
-                  }
+                <div class="flex items-center gap-1">
                   <button
                     type="button"
                     data-edit-note-id="${escapeHtml(n.id)}"
-                    class="edit-note-btn p-1 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-blue-600 hover:border-blue-300 transition"
+                    class="edit-note-btn p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-white transition"
                     title="Sửa ghi chú"
                   >
                     <i data-lucide="pencil" class="w-3 h-3"></i>
@@ -2278,7 +2460,7 @@
                   <button
                     type="button"
                     data-delete-note-id="${escapeHtml(n.id)}"
-                    class="delete-note-btn p-1 rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-red-600 hover:border-red-300 transition"
+                    class="delete-note-btn p-1 rounded-md text-slate-400 hover:text-red-600 hover:bg-white transition"
                     title="Xóa ghi chú"
                   >
                     <i data-lucide="trash-2" class="w-3 h-3"></i>

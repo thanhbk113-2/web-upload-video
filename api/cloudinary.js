@@ -230,12 +230,15 @@ module.exports = async function handler(req, res) {
           (fallbackName.endsWith(ext) ? fallbackName : `${fallbackName}${ext}`);
         const title = customCaption || fallbackName.replace(/\.[^/.]+$/, "");
 
+        const postedVal =
+          r.context?.posted || r.context?.custom?.posted || "false";
         videos.push({
           id: r.asset_id || r.public_id,
           publicId: r.public_id,
           folderId: folderSlug,
           title,
           fileName,
+          posted: postedVal === "true",
           sizeBytes: r.bytes || 0,
           url: r.secure_url || r.url || "",
           thumbnailUrl: makeThumbUrl(r.secure_url || r.url || ""),
@@ -291,18 +294,18 @@ module.exports = async function handler(req, res) {
       });
     }
 
-    // 3. CẬP NHẬT TIÊU ĐỀ (CONTEXT CAPTION) TRỰC TIẾP TRÊN CLOUDINARY
-    if (req.method === "POST" && action === "update_title") {
-      const publicId = String(body.publicId || "").trim();
-      const title = sanitizeContextValue(body.title);
-      if (!publicId || !title) {
-        return res.status(400).json({ error: "Thiếu publicId hoặc tiêu đề." });
-      }
-
+    // Helper gộp context giữ nguyên mọi trường caption / filename / posted
+    async function saveVideoContext(publicId, ctxObj) {
+      const parts = [];
+      if (ctxObj.caption)
+        parts.push(`caption=${sanitizeContextValue(ctxObj.caption)}`);
+      if (ctxObj.filename)
+        parts.push(`filename=${sanitizeContextValue(ctxObj.filename)}`);
+      if (typeof ctxObj.posted === "boolean")
+        parts.push(`posted=${ctxObj.posted ? "true" : "false"}`);
       const form = new URLSearchParams();
-      form.append("context", `caption=${title}`);
-
-      const uRes = await cldFetch(
+      form.append("context", parts.join("|"));
+      return cldFetch(
         `${baseUrl}/resources/video/upload/${encodePathSegments(publicId)}`,
         {
           method: "POST",
@@ -313,6 +316,21 @@ module.exports = async function handler(req, res) {
           body: form.toString(),
         },
       );
+    }
+
+    // 3. CẬP NHẬT TIÊU ĐỀ (CONTEXT CAPTION) TRỰC TIẾP TRÊN CLOUDINARY
+    if (req.method === "POST" && action === "update_title") {
+      const publicId = String(body.publicId || "").trim();
+      const title = sanitizeContextValue(body.title);
+      if (!publicId || !title) {
+        return res.status(400).json({ error: "Thiếu publicId hoặc tiêu đề." });
+      }
+
+      const uRes = await saveVideoContext(publicId, {
+        caption: title,
+        filename: body.fileName || "",
+        posted: typeof body.posted === "boolean" ? body.posted : false,
+      });
 
       if (!uRes.ok) {
         return res.status(uRes.status).json({
@@ -323,6 +341,31 @@ module.exports = async function handler(req, res) {
       }
 
       return res.status(200).json({ ok: true, title });
+    }
+
+    // 3b. ĐÁNH DẤU ĐÃ ĐĂNG / CHƯA ĐĂNG TRỰC TIẾP TRÊN CLOUDINARY
+    if (req.method === "POST" && action === "toggle_posted") {
+      const publicId = String(body.publicId || "").trim();
+      const posted = Boolean(body.posted);
+      if (!publicId) {
+        return res.status(400).json({ error: "Thiếu publicId." });
+      }
+
+      const uRes = await saveVideoContext(publicId, {
+        caption: body.title || "",
+        filename: body.fileName || "",
+        posted,
+      });
+
+      if (!uRes.ok) {
+        return res.status(uRes.status).json({
+          error:
+            uRes.data?.error?.message ||
+            "Không thể cập nhật trạng thái đã đăng.",
+        });
+      }
+
+      return res.status(200).json({ ok: true, posted });
     }
 
     // 4. XÓA VIDEO TRỰC TIẾP TRÊN CLOUDINARY
