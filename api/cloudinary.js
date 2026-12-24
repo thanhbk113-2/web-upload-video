@@ -220,6 +220,11 @@ module.exports = async function handler(req, res) {
         const title = customCaption || fallbackName.replace(/\.[^/.]+$/, '');
 
         const postedVal = r.context?.posted || r.context?.custom?.posted || 'false';
+        const fbReelId = r.context?.fb_reel_id || r.context?.custom?.fb_reel_id || '';
+        const fbPagesB64 = r.context?.fb_pages_b64 || r.context?.custom?.fb_pages_b64 || '';
+        const fbPages = decodeB64(fbPagesB64) || r.context?.fb_pages || r.context?.custom?.fb_pages || '';
+        const schedRaw = Number(r.context?.scheduled_at || r.context?.custom?.scheduled_at || 0);
+        const scheduledAt = Number.isFinite(schedRaw) && schedRaw > 0 ? Math.floor(schedRaw) : null;
         videos.push({
           id: r.asset_id || r.public_id,
           publicId: r.public_id,
@@ -227,6 +232,9 @@ module.exports = async function handler(req, res) {
           title,
           fileName,
           posted: postedVal === 'true',
+          fbReelId,
+          fbPages,
+          scheduledAt,
           sizeBytes: r.bytes || 0,
           url: r.secure_url || r.url || '',
           thumbnailUrl: makeThumbUrl(r.secure_url || r.url || ''),
@@ -286,6 +294,15 @@ module.exports = async function handler(req, res) {
         parts.push(`filename_b64=${encodeB64(ctxObj.filename)}`);
       }
       if (typeof ctxObj.posted === 'boolean') parts.push(`posted=${ctxObj.posted ? 'true' : 'false'}`);
+      if (ctxObj.fbReelId) parts.push(`fb_reel_id=${sanitizeContextValue(ctxObj.fbReelId)}`);
+      if (ctxObj.fbPages) {
+        const cleanPages = sanitizeContextValue(ctxObj.fbPages);
+        if (cleanPages) parts.push(`fb_pages=${cleanPages}`);
+        parts.push(`fb_pages_b64=${encodeB64(ctxObj.fbPages)}`);
+      }
+      if (Number.isFinite(Number(ctxObj.scheduledAt)) && Number(ctxObj.scheduledAt) > 0) {
+        parts.push(`scheduled_at=${Math.floor(Number(ctxObj.scheduledAt))}`);
+      }
       const form = new URLSearchParams();
       form.append('context', parts.join('|'));
       return cldFetch(`${baseUrl}/resources/video/upload/${encodePathSegments(publicId)}`, {
@@ -306,7 +323,10 @@ module.exports = async function handler(req, res) {
       const uRes = await saveVideoContext(publicId, {
         caption: title,
         filename: body.fileName || '',
-        posted: typeof body.posted === 'boolean' ? body.posted : false
+        posted: typeof body.posted === 'boolean' ? body.posted : false,
+        fbReelId: body.fbReelId || '',
+        fbPages: body.fbPages || '',
+        scheduledAt: body.scheduledAt || null
       });
 
       if (!uRes.ok) {
@@ -329,7 +349,10 @@ module.exports = async function handler(req, res) {
       const uRes = await saveVideoContext(publicId, {
         caption: body.title || '',
         filename: body.fileName || '',
-        posted
+        posted,
+        fbReelId: body.fbReelId || '',
+        fbPages: body.fbPages || '',
+        scheduledAt: body.scheduledAt || null
       });
 
       if (!uRes.ok) {
