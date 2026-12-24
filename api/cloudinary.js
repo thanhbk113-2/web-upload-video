@@ -74,8 +74,15 @@ function prettyFolderName(slug) {
     .join(' ');
 }
 
+function normalizeRatio(val) {
+  const r = String(val || 'original').trim();
+  if (r === '1:1' || r === '9:16') return r;
+  return 'original';
+}
+
 function makeThumbUrl(secureUrl) {
   if (!secureUrl) return '';
+  // b_blurred trên Cloudinary chỉ dùng cho video (.mp4), không dùng trực tiếp cho ảnh bìa .jpg
   return secureUrl
     .replace('/video/upload/', '/video/upload/so_0,w_640,q_auto/')
     .replace(/\.[^/.]+$/, '.jpg');
@@ -225,6 +232,7 @@ module.exports = async function handler(req, res) {
         const fbPages = decodeB64(fbPagesB64) || r.context?.fb_pages || r.context?.custom?.fb_pages || '';
         const schedRaw = Number(r.context?.scheduled_at || r.context?.custom?.scheduled_at || 0);
         const scheduledAt = Number.isFinite(schedRaw) && schedRaw > 0 ? Math.floor(schedRaw) : null;
+        const ratio = normalizeRatio(r.context?.aspect_ratio || r.context?.custom?.aspect_ratio || 'original');
         videos.push({
           id: r.asset_id || r.public_id,
           publicId: r.public_id,
@@ -232,12 +240,15 @@ module.exports = async function handler(req, res) {
           title,
           fileName,
           posted: postedVal === 'true',
+          ratio,
+          width: r.width || 0,
+          height: r.height || 0,
           fbReelId,
           fbPages,
           scheduledAt,
           sizeBytes: r.bytes || 0,
           url: r.secure_url || r.url || '',
-          thumbnailUrl: makeThumbUrl(r.secure_url || r.url || ''),
+          thumbnailUrl: makeThumbUrl(r.secure_url || r.url || '', ratio),
           source: 'cloudinary',
           createdAt: r.created_at ? Date.parse(r.created_at) : Date.now()
         });
@@ -294,6 +305,7 @@ module.exports = async function handler(req, res) {
         parts.push(`filename_b64=${encodeB64(ctxObj.filename)}`);
       }
       if (typeof ctxObj.posted === 'boolean') parts.push(`posted=${ctxObj.posted ? 'true' : 'false'}`);
+      if (ctxObj.ratio) parts.push(`aspect_ratio=${normalizeRatio(ctxObj.ratio)}`);
       if (ctxObj.fbReelId) parts.push(`fb_reel_id=${sanitizeContextValue(ctxObj.fbReelId)}`);
       if (ctxObj.fbPages) {
         const cleanPages = sanitizeContextValue(ctxObj.fbPages);
@@ -324,6 +336,7 @@ module.exports = async function handler(req, res) {
         caption: title,
         filename: body.fileName || '',
         posted: typeof body.posted === 'boolean' ? body.posted : false,
+        ratio: normalizeRatio(body.ratio),
         fbReelId: body.fbReelId || '',
         fbPages: body.fbPages || '',
         scheduledAt: body.scheduledAt || null
@@ -350,6 +363,7 @@ module.exports = async function handler(req, res) {
         caption: body.title || '',
         filename: body.fileName || '',
         posted,
+        ratio: normalizeRatio(body.ratio),
         fbReelId: body.fbReelId || '',
         fbPages: body.fbPages || '',
         scheduledAt: body.scheduledAt || null
@@ -362,6 +376,33 @@ module.exports = async function handler(req, res) {
       }
 
       return res.status(200).json({ ok: true, posted });
+    }
+
+    // 3c. CẬP NHẬT TỈ LỆ HIỂN THỊ / TẢI (1:1, 9:16, Gốc) TRỰC TIẾP TRÊN CLOUDINARY
+    if (req.method === 'POST' && action === 'update_ratio') {
+      const publicId = String(body.publicId || '').trim();
+      const ratio = normalizeRatio(body.ratio);
+      if (!publicId) {
+        return res.status(400).json({ error: 'Thiếu publicId.' });
+      }
+
+      const uRes = await saveVideoContext(publicId, {
+        caption: body.title || '',
+        filename: body.fileName || '',
+        posted: typeof body.posted === 'boolean' ? body.posted : false,
+        ratio,
+        fbReelId: body.fbReelId || '',
+        fbPages: body.fbPages || '',
+        scheduledAt: body.scheduledAt || null
+      });
+
+      if (!uRes.ok) {
+        return res.status(uRes.status).json({
+          error: uRes.data?.error?.message || 'Không thể cập nhật tỉ lệ video trên Cloudinary.'
+        });
+      }
+
+      return res.status(200).json({ ok: true, ratio });
     }
 
     // 4. XÓA VIDEO TRỰC TIẾP TRÊN CLOUDINARY

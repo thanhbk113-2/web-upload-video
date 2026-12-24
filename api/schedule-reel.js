@@ -12,7 +12,7 @@
 //     FB_GRAPH_VERSION=v27.0
 //     CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET
 
-const REEL_TRANSFORM = 'b_blurred:400:15,c_pad,h_1920,w_1080/';
+const REEL_TRANSFORM = 'b_blurred:1800:-20,c_pad,h_1920,w_1080/';
 const MIN_LEAD_SECONDS = 10 * 60;           // Facebook yêu cầu >= 10 phút
 const MAX_LEAD_SECONDS = 29 * 24 * 60 * 60; // Facebook cho phép tối đa 29 ngày
 const HEAD_MAX_ATTEMPTS = 25;               // Tối đa ~75s chờ Cloudinary render lần đầu
@@ -98,7 +98,7 @@ function buildReelUrl(cloudinaryUrl, ratio) {
   }
 
   // Tránh chèn trùng transformation nếu đã có sẵn
-  if (cleaned.includes('/video/upload/' + REEL_TRANSFORM) || cleaned.includes('b_blurred:400:15,c_pad,h_1920,w_1080')) {
+  if (cleaned.includes('/video/upload/' + REEL_TRANSFORM) || cleaned.includes('b_blurred:1800:-20,c_pad,h_1920,w_1080')) {
     return cleaned;
   }
   return cleaned.replace('/video/upload/', '/video/upload/' + REEL_TRANSFORM);
@@ -210,7 +210,7 @@ async function scheduleOnSinglePage(page, { graphVersion, reelUrl, description, 
   return videoId;
 }
 
-async function persistScheduleToCloudinary(env, { publicId, title, fileName, posted, fbReelId, scheduledUnixTime, fbPages }) {
+async function persistScheduleToCloudinary(env, { publicId, title, fileName, posted, ratio, fbReelId, scheduledUnixTime, fbPages }) {
   if (!publicId || !env.cloudName || !env.apiKey || !env.apiSecret) {
     return { persisted: false };
   }
@@ -228,6 +228,9 @@ async function persistScheduleToCloudinary(env, { publicId, title, fileName, pos
   }
   if (typeof posted === 'boolean') {
     parts.push(`posted=${posted ? 'true' : 'false'}`);
+  }
+  if (ratio) {
+    parts.push(`aspect_ratio=${ratio === '1:1' || ratio === '9:16' ? ratio : 'original'}`);
   }
   if (fbReelId) {
     parts.push(`fb_reel_id=${sanitizeContextValue(fbReelId)}`);
@@ -390,6 +393,7 @@ module.exports = async function handler(req, res) {
         title: String(body.title || description || '').trim(),
         fileName: String(body.fileName || '').trim(),
         posted: Boolean(body.posted),
+        ratio: String(body.videoRatio || body.ratio || 'original'),
         fbReelId: fbReelIdCombined,
         fbPages: fbPagesCombined,
         scheduledUnixTime
