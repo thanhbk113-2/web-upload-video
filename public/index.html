@@ -542,26 +542,65 @@
 
         <!-- VIEW 2: SAVED CARDS -->
         <section id="savedView" class="animate-fade-up">
-          <!-- Status Filter Pills (Tất cả / Chưa đăng / Đã đăng) -->
+          <!-- Filter & Download Aspect Ratio Bar -->
           <div
             id="postedFilterBar"
-            class="flex flex-wrap items-center gap-2 mb-4"
+            class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-4"
           >
-            <button
-              type="button"
-              data-posted-filter="all"
-              class="posted-filter-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition"
-            ></button>
-            <button
-              type="button"
-              data-posted-filter="unposted"
-              class="posted-filter-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition"
-            ></button>
-            <button
-              type="button"
-              data-posted-filter="posted"
-              class="posted-filter-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition"
-            ></button>
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-posted-filter="all"
+                class="posted-filter-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition"
+              ></button>
+              <button
+                type="button"
+                data-posted-filter="unposted"
+                class="posted-filter-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition"
+              ></button>
+              <button
+                type="button"
+                data-posted-filter="posted"
+                class="posted-filter-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition"
+              ></button>
+            </div>
+
+            <div
+              class="inline-flex items-center gap-1.5 self-start sm:self-auto bg-white border border-slate-200 rounded-full px-2 py-1 shadow-xs"
+              title="Chọn tỉ lệ khi bấm nút Tải & Copy (nền mờ Cloudinary)"
+            >
+              <span
+                class="text-[11px] font-medium text-slate-500 pl-1 flex items-center gap-1 shrink-0"
+              >
+                <i data-lucide="crop" class="w-3 h-3 text-blue-600"></i>
+                Tỉ lệ tải:
+              </span>
+              <div
+                class="inline-flex items-center gap-0.5 bg-slate-100 rounded-full p-0.5"
+              >
+                <button
+                  type="button"
+                  data-ratio="original"
+                  class="ratio-select-btn px-2.5 py-1 rounded-full text-[11px] font-semibold transition"
+                >
+                  Gốc
+                </button>
+                <button
+                  type="button"
+                  data-ratio="1:1"
+                  class="ratio-select-btn px-2.5 py-1 rounded-full text-[11px] font-semibold transition"
+                >
+                  1:1
+                </button>
+                <button
+                  type="button"
+                  data-ratio="9:16"
+                  class="ratio-select-btn px-2.5 py-1 rounded-full text-[11px] font-semibold transition"
+                >
+                  9:16
+                </button>
+              </div>
+            </div>
           </div>
 
           <div
@@ -993,12 +1032,18 @@
                 p.folderNames && typeof p.folderNames === "object"
                   ? p.folderNames
                   : {},
+              downloadRatio: ["original", "1:1", "9:16"].includes(
+                p.downloadRatio,
+              )
+                ? p.downloadRatio
+                : "original",
             };
           } catch {
             return {
               autoHashtagEnabled: false,
               autoHashtags: "#cat #cats #meme #memes #catmeme #memecat",
               folderNames: {},
+              downloadRatio: "original",
             };
           }
         }
@@ -1076,6 +1121,40 @@
             .replace(/[|=]/g, " ")
             .replace(/\s+/g, " ")
             .trim();
+        }
+
+        function buildDownloadUrl(rawUrl, ratio) {
+          if (!rawUrl || !rawUrl.includes("/video/upload/"))
+            return rawUrl || "";
+          const transMap = {
+            "1:1": "b_blurred:400:15,c_pad,h_1080,w_1080/fl_attachment/",
+            "9:16": "b_blurred:400:15,c_pad,h_1920,w_1080/fl_attachment/",
+            original: "fl_attachment/",
+          };
+          const prefix = transMap[ratio] || transMap.original;
+          return rawUrl.replace("/video/upload/", `/video/upload/${prefix}`);
+        }
+
+        function getDlButtonLabel() {
+          if (prefs.downloadRatio === "1:1") return "Tải 1:1 & Copy";
+          if (prefs.downloadRatio === "9:16") return "Tải 9:16 & Copy";
+          return "Tải & Copy";
+        }
+
+        function updateRatioUI() {
+          document.querySelectorAll(".ratio-select-btn").forEach((btn) => {
+            const r = btn.getAttribute("data-ratio");
+            const active = prefs.downloadRatio === r;
+            btn.className = `ratio-select-btn px-2.5 py-1 rounded-full text-[11px] font-semibold transition ${
+              active
+                ? "bg-blue-600 text-white shadow-xs"
+                : "text-slate-600 hover:text-blue-600"
+            }`;
+          });
+          const label = getDlButtonLabel();
+          document.querySelectorAll(".dlcopy-label").forEach((el) => {
+            el.textContent = label;
+          });
         }
 
         function encodeB64Utf8(val) {
@@ -1250,6 +1329,7 @@
           renderHashtagControls();
           renderViews();
           renderVideoGrid();
+          updateRatioUI();
           renderNotesUI();
           if (window.lucide) lucide.createIcons();
         }
@@ -1572,7 +1652,7 @@
                       <i data-lucide="${v.posted ? "check-circle-2" : "circle"}" class="w-3.5 h-3.5"></i>
                       <span class="hidden sm:inline">${v.posted ? "Đã đăng" : "Chưa đăng"}</span>
                     </button>
-                    ${v.url ? `<button type="button" data-dlcopy-id="${escapeHtml(v.id)}" class="dlcopy-video-btn inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-semibold transition" title="Copy tiêu đề & tải video trong 1 chạm"><i data-lucide="download" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Tải & Copy</span></button>` : ""}
+                    ${v.url ? `<button type="button" data-dlcopy-id="${escapeHtml(v.id)}" class="dlcopy-video-btn inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-semibold transition" title="Copy tiêu đề & tải video trong 1 chạm"><i data-lucide="download" class="w-3.5 h-3.5"></i><span class="dlcopy-label hidden sm:inline">${getDlButtonLabel()}</span></button>` : ""}
                     <button data-delete-id="${escapeHtml(v.id)}" class="delete-video-btn p-1.5 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition" title="Xóa khỏi Cloudinary"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                   </div>
                 </div>
@@ -1696,21 +1776,23 @@
               const id = btn.getAttribute("data-dlcopy-id");
               const v = videos.find((item) => item.id === id);
               if (!v || !v.url) return;
-              // Dùng cờ fl_attachment của Cloudinary để ép tải thẳng file về, không mở tab mới
-              const downloadUrl = v.url.includes("/video/upload/")
-                ? v.url.replace(
-                    "/video/upload/",
-                    "/video/upload/fl_attachment/",
-                  )
-                : v.url;
+              // Dùng Cloudinary URL transformation theo tỉ lệ đã chọn + fl_attachment để tải thẳng
+              const ratio = prefs.downloadRatio || "original";
+              const downloadUrl = buildDownloadUrl(v.url, ratio);
+              const baseName = stripExtension(v.fileName || "video");
+              const extMatch = (v.fileName || "").match(/\.[^/.]+$/);
+              const ext = extMatch ? extMatch[0] : ".mp4";
+              const suffix =
+                ratio === "1:1" ? "_1x1" : ratio === "9:16" ? "_9x16" : "";
               copyTextToClipboard(v.title).then(() => {
                 const a = document.createElement("a");
                 a.href = downloadUrl;
-                a.download = v.fileName || "video.mp4";
+                a.download = `${baseName}${suffix}${ext}`;
                 document.body.appendChild(a);
                 a.click();
                 a.remove();
-                showToast("Đã copy tiêu đề & đang tải video!");
+                const ratioText = ratio === "original" ? "" : ` (${ratio})`;
+                showToast(`Đã copy tiêu đề & đang tải video${ratioText}!`);
               });
             });
           });
@@ -1964,6 +2046,16 @@
             activePlayingVideoId = null;
             renderVideoGrid();
             if (window.lucide) lucide.createIcons();
+          });
+        });
+        document.querySelectorAll(".ratio-select-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            prefs.downloadRatio = btn.getAttribute("data-ratio");
+            savePrefs();
+            updateRatioUI();
+            const label =
+              prefs.downloadRatio === "original" ? "Gốc" : prefs.downloadRatio;
+            showToast(`Đã chuyển tỉ lệ tải sang ${label}`);
           });
         });
         document.getElementById("tabSavedBtn").addEventListener("click", () => {
