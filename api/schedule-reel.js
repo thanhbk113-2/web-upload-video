@@ -12,6 +12,8 @@
 //     FB_GRAPH_VERSION=v27.0
 //     CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET
 
+const { enqueueComments } = require('./auto-comment.js');
+
 const REEL_TRANSFORM = 'b_blurred:1800:-20,c_pad,h_1920,w_1080/';
 const MIN_LEAD_SECONDS = 10 * 60;           // Facebook yêu cầu >= 10 phút
 const MAX_LEAD_SECONDS = 29 * 24 * 60 * 60; // Facebook cho phép tối đa 29 ngày
@@ -468,6 +470,30 @@ module.exports = async function handler(req, res) {
       }
     }
 
+    // Bước E: Đưa bình luận đầu tiên (affiliate / spintax) vào hàng đợi nếu có nhập
+    const firstComment = String(body.firstComment || '').trim();
+    let commentQueued = 0;
+    if (firstComment) {
+      try {
+        const qRes = await enqueueComments(
+          succeeded.map(s => ({
+            videoId: s.video_id,
+            pageId: s.pageId,
+            pageName: s.pageName,
+            scheduledAt: scheduledUnixTime,
+            comment: firstComment
+          }))
+        );
+        commentQueued = qRes.queued || 0;
+        if (qRes.error) {
+          warning = warning ? `${warning} | Chưa xếp được bình luận tự động: ${qRes.error}` : `Chưa xếp được bình luận tự động: ${qRes.error}`;
+        }
+      } catch (qErr) {
+        const qWarn = `Chưa xếp được bình luận tự động: ${qErr?.message || 'Lỗi không xác định'}`;
+        warning = warning ? `${warning} | ${qWarn}` : qWarn;
+      }
+    }
+
     return res.status(200).json({
       success: true,
       partial: failed.length > 0,
@@ -478,6 +504,7 @@ module.exports = async function handler(req, res) {
       reelUrl,
       persisted,
       deletedFromCloudinary,
+      commentQueued,
       ...(warning ? { warning } : {})
     });
   } catch (err) {

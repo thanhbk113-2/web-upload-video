@@ -18,25 +18,23 @@ cloudvideo-vercel/
 ## Hướng dẫn triển khai lên Vercel (3 phút)
 
 ### Bước 1: Lấy 4 thông số trên Cloudinary
-
 1. Vào **Dashboard** → copy:
    - `Cloud Name`
    - `API Key`
    - `API Secret`
 2. Vào **Settings → Upload → Upload presets → Edit** preset `Unsigned` của bạn:
-   - **Xóa trống ô `Folder` (để trắng hoàn toàn)** _(nếu dùng Dynamic Folders thì xóa trống `Asset folder`)_.
+   - **Xóa trống ô `Folder` (để trắng hoàn toàn)** *(nếu dùng Dynamic Folders thì xóa trống `Asset folder`)*.
    - **Bấm nút `Save` màu xanh dương ở góc trên bên phải.**
    - Copy tên **Upload Preset**.
 
 ### Bước 2: Đưa code lên Vercel
-
 1. Giải nén file `cloudvideo-vercel.zip`, đẩy toàn bộ thư mục lên một repository GitHub (hoặc upload bằng Vercel CLI).
 2. Vào **Vercel → Project → Settings → Environment Variables**, thêm 5 biến sau:
    - `CLOUDINARY_CLOUD_NAME` = Cloud Name của bạn (ví dụ `deeesqyam`)
    - `CLOUDINARY_API_KEY` = API Key của bạn
    - `CLOUDINARY_API_SECRET` = API Secret của bạn
    - `CLOUDINARY_UPLOAD_PRESET` = tên preset Unsigned của bạn (ví dụ `vwx790fm`)
-   - `CLOUDINARY_ROOT_FOLDER` = `video-upload` _(tùy chọn)_
+   - `CLOUDINARY_ROOT_FOLDER` = `video-upload` *(tùy chọn)*
 3. Vào tab **Deployments** → bấm **Redeploy**.
 
 ## Cách hoạt động đồng bộ

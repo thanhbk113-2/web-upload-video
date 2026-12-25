@@ -10,6 +10,79 @@
   const MIN_LEAD_MS = 10 * 60 * 1000;
   const MAX_LEAD_MS = 29 * 24 * 60 * 60 * 1000;
   const PAGE_PREF_KEY = 'cloudvideo_fb_pages_by_folder_v1';
+  const COMMENT_PREF_KEY = 'cloudvideo_fb_first_comment_v1';
+  const TEMPLATE_PREF_KEY = 'cloudvideo_fb_spintax_template_v1';
+  const DEFAULT_SPINTAX = '{Đạo hữu nào tò mò thì ấn vô coi thử|Cái kết thật sự nằm ở đây nè cả nhà|Mới phát hiện cái này hay xỉu, ai chưa thử xem thử nè|Ai hỏi món này thì mình để sẵn đây nha} 👇 {link}';
+
+  function composeCommentWithLink(commentTpl, linkVal) {
+    const tpl = String(commentTpl || '').trim();
+    const lnk = String(linkVal || '').trim();
+    if (!tpl && !lnk) return '';
+    if (!lnk) return tpl.replace(/\{link\}/gi, '').trim();
+    if (!tpl) return lnk;
+    if (/\{link\}/i.test(tpl)) return tpl.replace(/\{link\}/gi, lnk).trim();
+    return `${tpl} ${lnk}`;
+  }
+
+  async function pasteIntoInput(inputEl) {
+    if (!inputEl) return;
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.readText) throw new Error('no-api');
+      const clip = await navigator.clipboard.readText();
+      if (clip && clip.trim()) {
+        inputEl.value = clip.trim();
+        inputEl.focus();
+      }
+    } catch {
+      inputEl.focus();
+    }
+  }
+
+  function readLastComment() {
+    try { return localStorage.getItem(COMMENT_PREF_KEY) || ''; } catch { return ''; }
+  }
+  function saveLastComment(val) {
+    try { localStorage.setItem(COMMENT_PREF_KEY, String(val || '')); } catch {}
+  }
+  const FOLDER_TEMPLATE_PREF_KEY = 'cloudvideo_fb_spintax_by_folder_v1';
+  function readFolderTemplateMap() {
+    try {
+      const raw = localStorage.getItem(FOLDER_TEMPLATE_PREF_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  }
+  function readSpintaxTemplate(folderId) {
+    try {
+      const map = readFolderTemplateMap();
+      if (folderId && map[folderId]) return map[folderId];
+      return localStorage.getItem(TEMPLATE_PREF_KEY) || DEFAULT_SPINTAX;
+    } catch {
+      return DEFAULT_SPINTAX;
+    }
+  }
+  function saveSpintaxTemplate(val, folderId) {
+    const clean = String(val || '').trim() || DEFAULT_SPINTAX;
+    try {
+      if (folderId) {
+        const map = readFolderTemplateMap();
+        map[folderId] = clean;
+        localStorage.setItem(FOLDER_TEMPLATE_PREF_KEY, JSON.stringify(map));
+      } else {
+        localStorage.setItem(TEMPLATE_PREF_KEY, clean);
+      }
+    } catch {}
+  }
+  function flashSavedLabel(btn, originalText) {
+    if (!btn) return;
+    btn.textContent = 'Đã lưu mẫu!';
+    btn.disabled = true;
+    setTimeout(() => {
+      btn.textContent = originalText;
+      btn.disabled = false;
+    }, 1500);
+  }
 
   let activeVideo = null;
   let activeCallbacks = {};
@@ -324,6 +397,32 @@
             </div>
           </div>
 
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <label for="fbSchedComment" class="text-xs font-semibold text-slate-700">Bình luận đầu tiên (tùy chọn — link tiếp thị)</label>
+              <div class="flex items-center gap-2 shrink-0">
+                <button type="button" id="fbSchedSaveTplBtn" class="text-[11px] font-medium text-slate-500 hover:text-emerald-600 hover:underline">Lưu làm mẫu</button>
+                <button type="button" id="fbSchedSpintaxBtn" class="text-[11px] font-medium text-indigo-600 hover:underline">Chèn mẫu</button>
+              </div>
+            </div>
+            <textarea
+              id="fbSchedComment"
+              rows="2"
+              class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-400 resize-y"
+              placeholder="Hỗ trợ xoay vòng: {Câu 1|Câu 2|Câu 3} 👇 https://..."
+            ></textarea>
+            <div class="flex items-center gap-1.5 mt-2">
+              <input
+                type="url"
+                id="fbSchedLink"
+                class="flex-1 min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-400"
+                placeholder="Dán link tiếp thị liên kết (tự thay vào {link} hoặc nối cuối câu)..."
+              />
+              <button type="button" id="fbSchedPasteLinkBtn" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 shrink-0">Dán</button>
+            </div>
+            <p class="text-[10px] text-slate-400 mt-1">Tự đăng sau giờ hẹn ~90 giây qua /api/auto-comment (cần quyền pages_manage_engagement).</p>
+          </div>
+
           <div id="fbSchedTimeHint" class="text-xs rounded-xl px-3 py-2 bg-slate-50 border border-slate-200 text-slate-600"></div>
           <div id="fbSchedError" class="hidden text-xs rounded-xl px-3 py-2 bg-red-50 border border-red-200 text-red-700"></div>
 
@@ -365,6 +464,20 @@
     };
     wrap.querySelector('#fbSchedDate').addEventListener('input', onDateTimeInput);
     wrap.querySelector('#fbSchedTime').addEventListener('input', onDateTimeInput);
+    wrap.querySelector('#fbSchedSpintaxBtn').addEventListener('click', () => {
+      const el = wrap.querySelector('#fbSchedComment');
+      el.value = readSpintaxTemplate(activeVideo?.folderId || 'chung');
+      el.focus();
+    });
+    wrap.querySelector('#fbSchedSaveTplBtn').addEventListener('click', e => {
+      const el = wrap.querySelector('#fbSchedComment');
+      const v = (el?.value || '').trim();
+      if (!v) return;
+      saveSpintaxTemplate(v, activeVideo?.folderId || 'chung');
+      saveLastComment(v);
+      flashSavedLabel(e.currentTarget, 'Lưu làm mẫu');
+    });
+    wrap.querySelector('#fbSchedPasteLinkBtn').addEventListener('click', () => pasteIntoInput(wrap.querySelector('#fbSchedLink')));
     wrap.querySelector('#fbSchedForm').addEventListener('submit', handleModalSubmit);
 
     return wrap;
@@ -414,6 +527,10 @@
     }
 
     const description = modalEl.querySelector('#fbSchedCaption').value.trim();
+    const rawCommentTpl = (modalEl.querySelector('#fbSchedComment')?.value || '').trim();
+    const rawLink = (modalEl.querySelector('#fbSchedLink')?.value || '').trim();
+    if (rawCommentTpl) saveLastComment(rawCommentTpl);
+    const firstComment = composeCommentWithLink(rawCommentTpl, rawLink);
     const ratioInput = modalEl.querySelector('input[name="fbSchedRatio"]:checked');
     const ratio = ratioInput ? ratioInput.value : '9:16';
 
@@ -429,6 +546,7 @@
           publicId: activeVideo.publicId || '',
           cloudinaryUrl: activeVideo.url,
           description,
+          firstComment,
           scheduledUnixTime: unix,
           ratio,
           title: activeVideo.title || '',
@@ -467,6 +585,10 @@
 
     modalEl.querySelector('#fbSchedFileName').textContent = video.fileName || '';
     modalEl.querySelector('#fbSchedCaption').value = video.title || '';
+    const cmtEl = modalEl.querySelector('#fbSchedComment');
+    if (cmtEl) cmtEl.value = readSpintaxTemplate(video.folderId || 'chung');
+    const lnkEl = modalEl.querySelector('#fbSchedLink');
+    if (lnkEl) lnkEl.value = '';
     setModalError('');
     setModalSubmitting(false);
 
@@ -625,6 +747,31 @@
           <p id="upFbRatioAutoNote" class="hidden text-[11px] text-indigo-700 mt-1"></p>
         </div>
 
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <label for="upFbComment" class="text-[11px] font-semibold text-slate-600">Bình luận đầu tiên (tùy chọn — link tiếp thị)</label>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" id="upFbSaveTplBtn" class="text-[11px] font-medium text-slate-500 hover:text-emerald-600 hover:underline">Lưu làm mẫu</button>
+              <button type="button" id="upFbSpintaxBtn" class="text-[11px] font-medium text-indigo-600 hover:underline">Chèn mẫu</button>
+            </div>
+          </div>
+          <textarea
+            id="upFbComment"
+            rows="2"
+            class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-400 resize-y"
+            placeholder="Hỗ trợ xoay vòng: {Câu 1|Câu 2|Câu 3} 👇 {link}"
+          ></textarea>
+          <div class="flex items-center gap-1.5 mt-1.5">
+            <input
+              type="url"
+              id="upFbLink"
+              class="flex-1 min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-400"
+              placeholder="Dán link tiếp thị liên kết (tự thay vào {link} hoặc nối cuối câu)..."
+            />
+            <button type="button" id="upFbPasteLinkBtn" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 shrink-0">Dán</button>
+          </div>
+        </div>
+
         <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 cursor-pointer select-none">
           <input id="upFbDeleteAfter" type="checkbox" class="mt-0.5 accent-amber-600" />
           <span class="text-xs text-amber-900 leading-snug">
@@ -677,6 +824,21 @@
     card.querySelector('#upFbDate').addEventListener('input', () => updateUploadTimeHint(''));
     card.querySelector('#upFbTime').addEventListener('input', () => updateUploadTimeHint(''));
     card.querySelector('#upFbDeleteAfter').addEventListener('change', syncUploadButtonState);
+    const upCmt = card.querySelector('#upFbComment');
+    if (upCmt) upCmt.value = readSpintaxTemplate(uploadGetFolderId() || 'chung');
+    card.querySelector('#upFbSpintaxBtn').addEventListener('click', () => {
+      if (!upCmt) return;
+      upCmt.value = readSpintaxTemplate(uploadGetFolderId() || 'chung');
+      upCmt.focus();
+    });
+    card.querySelector('#upFbPasteLinkBtn').addEventListener('click', () => pasteIntoInput(card.querySelector('#upFbLink')));
+    card.querySelector('#upFbSaveTplBtn').addEventListener('click', e => {
+      const v = (upCmt?.value || '').trim();
+      if (!v) return;
+      saveSpintaxTemplate(v, uploadGetFolderId() || 'chung');
+      saveLastComment(v);
+      flashSavedLabel(e.currentTarget, 'Lưu làm mẫu');
+    });
 
     // Tự động nhận diện video dọc/ngang ngay khi chọn file preview
     const previewVideo = document.getElementById('uploadPreviewVideo');
@@ -690,8 +852,10 @@
   }
 
   function refreshUploadPagesForFolder(folderId) {
-    if (!uploadCardEl || !uploadEnabled) return;
-    if (Array.isArray(cachedPages)) {
+    if (!uploadCardEl) return;
+    const upCmt = uploadCardEl.querySelector('#upFbComment');
+    if (upCmt) upCmt.value = readSpintaxTemplate(folderId || 'chung');
+    if (uploadEnabled && Array.isArray(cachedPages)) {
       renderPageCheckboxesInto(uploadCardEl.querySelector('#upFbPagesContainer'), cachedPages, folderId || 'chung', 'up-fb-page');
     }
   }
@@ -719,12 +883,16 @@
     const ratioInput = uploadCardEl.querySelector('input[name="upFbRatio"]:checked');
     const ratio = ratioInput ? ratioInput.value : '9:16';
     const deleteFromCloudinaryAfter = Boolean(uploadCardEl.querySelector('#upFbDeleteAfter')?.checked);
+    const rawCommentTpl = (uploadCardEl.querySelector('#upFbComment')?.value || '').trim();
+    const rawLink = (uploadCardEl.querySelector('#upFbLink')?.value || '').trim();
+    if (rawCommentTpl) saveLastComment(rawCommentTpl);
+    const firstComment = composeCommentWithLink(rawCommentTpl, rawLink);
 
     saveFolderPagePref(folderId || uploadGetFolderId() || 'chung', pageIds);
-    return { ok: true, enabled: true, pageIds, scheduledUnixTime: unix, ratio, deleteFromCloudinaryAfter };
+    return { ok: true, enabled: true, pageIds, scheduledUnixTime: unix, ratio, deleteFromCloudinaryAfter, firstComment };
   }
 
-  async function scheduleAfterUpload({ publicId, cloudinaryUrl, description, title, fileName, pageIds, scheduledUnixTime, ratio, deleteFromCloudinaryAfter }) {
+  async function scheduleAfterUpload({ publicId, cloudinaryUrl, description, title, fileName, pageIds, scheduledUnixTime, ratio, deleteFromCloudinaryAfter, firstComment }) {
     const res = await fetch('/api/schedule-reel', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -735,6 +903,7 @@
         description,
         scheduledUnixTime,
         ratio,
+        firstComment: String(firstComment || '').trim(),
         deleteFromCloudinaryAfter: Boolean(deleteFromCloudinaryAfter),
         title,
         fileName,
