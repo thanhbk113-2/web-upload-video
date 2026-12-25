@@ -1,0 +1,428 @@
+// Module rời: Giao diện theo dõi hàng đợi Auto-Comment Facebook Reels (_cloudvideo_comment_queue.json)
+// Tự gắn 1 nút gọn cạnh nút Đồng bộ, mở popup hiển thị Đang chờ / Đã bình luận / Lỗi,
+// hỗ trợ Hủy/Xóa mục chưa chạy và Quét ngay mà không phải đợi cron 5 phút.
+(function () {
+  "use strict";
+
+  const SECRET_KEY = "cloudvideo_cron_secret_v1";
+  const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+  let modalEl = null;
+  let triggerBtnEl = null;
+  let queueItems = [];
+  let activeFilter = "all"; // 'all' | 'pending' | 'done' | 'failed'
+  let isBusy = false;
+
+  function pad2(n) {
+    return String(n).padStart(2, "0");
+  }
+
+  function escapeHtml(str) {
+    return String(str || "").replace(
+      /[&<>"']/g,
+      (ch) =>
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[ch],
+    );
+  }
+
+  function formatVn(unixSec) {
+    const sec = Number(unixSec);
+    if (!Number.isFinite(sec) || sec <= 0) return "—";
+    const d = new Date(sec * 1000 + VN_OFFSET_MS);
+    return `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())} • ${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`;
+  }
+
+  function getSecret() {
+    try {
+      return (localStorage.getItem(SECRET_KEY) || "").trim();
+    } catch {
+      return "";
+    }
+  }
+
+  function setSecret(val) {
+    try {
+      localStorage.setItem(SECRET_KEY, String(val || "").trim());
+    } catch {}
+  }
+
+  function buildUrl(params) {
+    const qs = new URLSearchParams(params);
+    const sec = getSecret();
+    if (sec) qs.set("secret", sec);
+    return `/api/auto-comment?${qs.toString()}`;
+  }
+
+  function updateTriggerBadge() {
+    if (!triggerBtnEl) return;
+    const badge = triggerBtnEl.querySelector(".cq-badge");
+    const pending = queueItems.filter(
+      (i) => !i.commented && !i.failedPermanent,
+    ).length;
+    if (!badge) return;
+    if (pending > 0) {
+      badge.textContent = pending > 99 ? "99+" : String(pending);
+      badge.classList.remove("hidden");
+    } else {
+      badge.classList.add("hidden");
+    }
+  }
+
+  function setStatus(msg, type) {
+    if (!modalEl) return;
+    const el = modalEl.querySelector("#cqStatusBar");
+    if (!el) return;
+    if (!msg) {
+      el.classList.add("hidden");
+      el.textContent = "";
+      return;
+    }
+    const cls =
+      type === "error"
+        ? "bg-red-50 border-red-200 text-red-700"
+        : type === "success"
+          ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+          : "bg-blue-50 border-blue-200 text-blue-700";
+    el.className = `text-xs rounded-xl px-3 py-2 border ${cls}`;
+    el.textContent = msg;
+    el.classList.remove("hidden");
+  }
+
+  function renderList() {
+    if (!modalEl) return;
+    const pendingCount = queueItems.filter(
+      (i) => !i.commented && !i.failedPermanent,
+    ).length;
+    const doneCount = queueItems.filter((i) => i.commented).length;
+    const failedCount = queueItems.filter(
+      (i) => !i.commented && i.failedPermanent,
+    ).length;
+
+    modalEl.querySelectorAll(".cq-filter-btn").forEach((btn) => {
+      const f = btn.getAttribute("data-cq-filter");
+      const active = f === activeFilter;
+      let label = `Tất cả (${queueItems.length})`;
+      if (f === "pending") label = `Đang chờ (${pendingCount})`;
+      if (f === "done") label = `Đã bình luận (${doneCount})`;
+      if (f === "failed") label = `Lỗi (${failedCount})`;
+      btn.textContent = label;
+      btn.className = `cq-filter-btn px-2.5 py-1 rounded-full text-[11px] font-semibold transition border ${
+        active
+          ? "bg-indigo-600 text-white border-indigo-600"
+          : "bg-white text-slate-600 border-slate-200 hover:border-indigo-300 hover:text-indigo-700"
+      }`;
+    });
+
+    const filtered = queueItems.filter((i) => {
+      if (activeFilter === "pending") return !i.commented && !i.failedPermanent;
+      if (activeFilter === "done") return Boolean(i.commented);
+      if (activeFilter === "failed")
+        return !i.commented && Boolean(i.failedPermanent);
+      return true;
+    });
+
+    const body = modalEl.querySelector("#cqListBody");
+    if (filtered.length === 0) {
+      body.innerHTML = `
+        <div class="text-center py-10 text-sm text-slate-400">
+          Không có mục nào trong danh sách này.
+        </div>
+      `;
+      return;
+    }
+
+    body.innerHTML = filtered
+      .map((item) => {
+        const isDone = Boolean(item.commented);
+        const isFailed = !isDone && Boolean(item.failedPermanent);
+        const badgeCls = isDone
+          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+          : isFailed
+            ? "bg-red-50 text-red-700 border-red-200"
+            : "bg-amber-50 text-amber-800 border-amber-200";
+        const badgeText = isDone
+          ? "Đã bình luận"
+          : isFailed
+            ? "Lỗi dừng hẳn"
+            : "Đang chờ";
+        const displayText =
+          isDone && item.commentText ? item.commentText : item.comment || "";
+        const hasErr = Boolean(item.lastError);
+
+        return `
+        <div class="rounded-xl border border-slate-200 bg-white p-3 space-y-2 shadow-xs">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center flex-wrap gap-1.5 min-w-0">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border ${badgeCls}">${badgeText}</span>
+              <span class="text-xs font-semibold text-slate-800 truncate">${escapeHtml(item.pageName || item.pageId)}</span>
+              <span class="text-[11px] text-slate-400">•</span>
+              <span class="text-[11px] text-slate-500">${formatVn(item.scheduledAt)}</span>
+            </div>
+            <button
+              type="button"
+              data-cq-del="${escapeHtml(item.id)}"
+              class="cq-del-btn px-2 py-1 rounded-lg text-[11px] font-medium border border-slate-200 text-slate-500 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition shrink-0"
+              title="Xóa / hủy mục này khỏi hàng đợi"
+            >${isDone || isFailed ? "Xóa" : "Hủy"}</button>
+          </div>
+
+          <div class="text-xs text-slate-700 bg-slate-50 border border-slate-100 rounded-lg px-2.5 py-2 whitespace-pre-wrap break-words leading-relaxed">${escapeHtml(displayText)}</div>
+
+          <div class="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+            <span class="truncate">Video ID: <code class="text-slate-500">${escapeHtml(item.videoId)}</code>${item.attempts ? ` • Thử: ${item.attempts}/5` : ""}</span>
+            ${isDone && item.commentedAt ? `<span>Xong: ${formatVn(item.commentedAt)}</span>` : "<span>+90s sau giờ hẹn</span>"}
+          </div>
+
+          ${hasErr ? `<div class="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5 break-words">Lỗi: ${escapeHtml(item.lastError)}</div>` : ""}
+        </div>
+      `;
+      })
+      .join("");
+
+    body.querySelectorAll(".cq-del-btn").forEach((btn) => {
+      btn.addEventListener("click", () =>
+        deleteItem(btn.getAttribute("data-cq-del")),
+      );
+    });
+
+    updateTriggerBadge();
+  }
+
+  async function fetchQueue(showSuccessMsg) {
+    if (isBusy) return;
+    isBusy = true;
+    setStatus("Đang tải hàng đợi...", "info");
+    try {
+      const res = await fetch(buildUrl({ action: "list" }), {
+        cache: "no-store",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        modalEl.querySelector("#cqSecretBox").classList.remove("hidden");
+        setStatus(
+          "Sai hoặc thiếu CRON_SECRET. Hãy nhập mã bên trên rồi bấm Lưu & Tải lại.",
+          "error",
+        );
+        return;
+      }
+      if (!res.ok) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      queueItems = Array.isArray(data.items) ? data.items : [];
+      modalEl.querySelector("#cqSecretBox").classList.add("hidden");
+      renderList();
+      if (showSuccessMsg) {
+        setStatus(
+          `Đã tải ${queueItems.length} mục (${data.pending || 0} đang chờ).`,
+          "success",
+        );
+      } else {
+        setStatus("", "");
+      }
+    } catch (err) {
+      setStatus(err?.message || "Không tải được hàng đợi.", "error");
+    } finally {
+      isBusy = false;
+    }
+  }
+
+  async function runScanNow() {
+    if (isBusy) return;
+    isBusy = true;
+    const btn = modalEl.querySelector("#cqRunNowBtn");
+    const oldText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Đang quét...";
+    setStatus("Đang kiểm tra các bài đã tới giờ đăng để bình luận...", "info");
+    try {
+      const res = await fetch(buildUrl({}), { cache: "no-store" });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        modalEl.querySelector("#cqSecretBox").classList.remove("hidden");
+        setStatus("Sai hoặc thiếu CRON_SECRET.", "error");
+        return;
+      }
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      setStatus(
+        data.due === 0
+          ? "Chưa có bài nào tới giờ bình luận (0 lượt gọi FB API)."
+          : `Đã quét ${data.due} bài tới giờ: ${data.posted || 0} thành công, ${data.failed || 0} lỗi.`,
+        data.failed > 0 ? "error" : "success",
+      );
+      isBusy = false;
+      await fetchQueue(false);
+    } catch (err) {
+      setStatus(err?.message || "Lỗi khi quét hàng đợi.", "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = oldText;
+      isBusy = false;
+    }
+  }
+
+  async function deleteItem(id) {
+    if (!id || isBusy) return;
+    if (
+      !window.confirm(
+        "Bạn chắc chắn muốn hủy/xóa mục bình luận này khỏi hàng đợi?",
+      )
+    )
+      return;
+    isBusy = true;
+    setStatus("Đang xóa mục khỏi hàng đợi...", "info");
+    try {
+      const res = await fetch(buildUrl({ action: "delete", id }), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      queueItems = queueItems.filter((i) => i.id !== id);
+      renderList();
+      setStatus("Đã xóa mục khỏi hàng đợi.", "success");
+    } catch (err) {
+      setStatus(err?.message || "Không xóa được mục này.", "error");
+    } finally {
+      isBusy = false;
+    }
+  }
+
+  function ensureModal() {
+    if (modalEl) return modalEl;
+
+    const wrap = document.createElement("div");
+    wrap.id = "commentQueueModal";
+    wrap.className =
+      "hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs";
+    wrap.innerHTML = `
+      <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-indigo-50/70 to-blue-50/70 shrink-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+              </svg>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold text-slate-800">Hàng đợi Auto-Comment</h3>
+              <p class="text-[11px] text-slate-500">Theo dõi, hủy hoặc quét ngay bình luận đầu tiên</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="cqToggleSecretBtn" class="px-2.5 py-1.5 rounded-lg text-[11px] font-medium border border-slate-200 bg-white text-slate-600 hover:text-indigo-700 hover:border-indigo-300 transition" title="Cài đặt mã CRON_SECRET">Mã khóa</button>
+            <button type="button" id="cqCloseBtn" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white/80 transition" aria-label="Đóng">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="p-4 sm:p-5 space-y-3 overflow-y-auto flex-1">
+          <div id="cqSecretBox" class="hidden flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <input
+              type="password"
+              id="cqSecretInput"
+              class="flex-1 min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-400"
+              placeholder="Nhập CRON_SECRET (chỉ cần nhập 1 lần trên máy này)..."
+            />
+            <button type="button" id="cqSaveSecretBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shrink-0">Lưu &amp; Tải</button>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" data-cq-filter="all" class="cq-filter-btn">Tất cả (0)</button>
+              <button type="button" data-cq-filter="pending" class="cq-filter-btn">Đang chờ (0)</button>
+              <button type="button" data-cq-filter="done" class="cq-filter-btn">Đã bình luận (0)</button>
+              <button type="button" data-cq-filter="failed" class="cq-filter-btn">Lỗi (0)</button>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="cqRefreshBtn" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition">Làm mới</button>
+              <button type="button" id="cqRunNowBtn" class="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-60 transition">Quét ngay</button>
+            </div>
+          </div>
+
+          <div id="cqStatusBar" class="hidden"></div>
+          <div id="cqListBody" class="space-y-2.5"></div>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(wrap);
+    modalEl = wrap;
+
+    wrap.addEventListener("click", (e) => {
+      if (e.target === wrap) close();
+    });
+    wrap.querySelector("#cqCloseBtn").addEventListener("click", close);
+    wrap
+      .querySelector("#cqRefreshBtn")
+      .addEventListener("click", () => fetchQueue(true));
+    wrap.querySelector("#cqRunNowBtn").addEventListener("click", runScanNow);
+
+    wrap.querySelector("#cqToggleSecretBtn").addEventListener("click", () => {
+      const box = wrap.querySelector("#cqSecretBox");
+      box.classList.toggle("hidden");
+      wrap.querySelector("#cqSecretInput").value = getSecret();
+    });
+
+    wrap.querySelector("#cqSaveSecretBtn").addEventListener("click", () => {
+      setSecret(wrap.querySelector("#cqSecretInput").value);
+      fetchQueue(true);
+    });
+
+    wrap.querySelectorAll(".cq-filter-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeFilter = btn.getAttribute("data-cq-filter");
+        renderList();
+      });
+    });
+
+    return wrap;
+  }
+
+  function open() {
+    ensureModal();
+    modalEl.querySelector("#cqSecretInput").value = getSecret();
+    modalEl.classList.remove("hidden");
+    fetchQueue(false);
+  }
+
+  function close() {
+    if (!modalEl) return;
+    modalEl.classList.add("hidden");
+  }
+
+  function injectHeaderButton() {
+    const syncBtn = document.getElementById("syncBtn");
+    if (!syncBtn || triggerBtnEl) return;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "openCommentQueueBtn";
+    btn.className =
+      "relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-indigo-50 hover:border-indigo-300 text-slate-700 hover:text-indigo-700 text-xs sm:text-sm font-medium transition shrink-0";
+    btn.title = "Theo dõi hàng đợi Auto-Comment Facebook Reels";
+    btn.innerHTML = `
+      <svg class="w-4 h-4 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+      </svg>
+      <span class="hidden md:inline">Hàng đợi</span>
+      <span class="cq-badge hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold flex items-center justify-center shadow-xs">0</span>
+    `;
+    btn.addEventListener("click", open);
+    syncBtn.parentNode.insertBefore(btn, syncBtn);
+    triggerBtnEl = btn;
+  }
+
+  window.addEventListener("DOMContentLoaded", injectHeaderButton);
+  window.CloudVideoCommentQueue = { open, close };
+})();
