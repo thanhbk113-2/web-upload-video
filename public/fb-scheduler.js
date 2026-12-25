@@ -3,41 +3,41 @@
 // 2. Khối công tắc gạt "Lên lịch đăng Facebook Reels luôn sau khi tải lên" ngay trong tab Tải lên
 //    (tự nhận diện video dọc qua #uploadPreviewVideo để chọn sẵn "Giữ nguyên gốc").
 (function () {
-  "use strict";
+  'use strict';
 
   const QUICK_HOURS = [6, 11, 19, 20, 21];
   const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
   const MIN_LEAD_MS = 10 * 60 * 1000;
   const MAX_LEAD_MS = 29 * 24 * 60 * 60 * 1000;
-  const PAGE_PREF_KEY = "cloudvideo_fb_pages_by_folder_v1";
-  const COMMENT_PREF_KEY = "cloudvideo_fb_first_comment_v1";
-  const TEMPLATE_PREF_KEY = "cloudvideo_fb_spintax_template_v1";
-  const FOLDER_TEMPLATE_PREF_KEY = "cloudvideo_fb_spintax_by_folder_v1";
-  const LINK_PREF_KEY = "cloudvideo_fb_link_v1";
-  const FOLDER_LINK_PREF_KEY = "cloudvideo_fb_link_by_folder_v1";
-  const DEFAULT_SPINTAX =
-    "{Đạo hữu nào tò mò thì ấn vô coi thử|Cái kết thật sự nằm ở đây nè cả nhà|Mới phát hiện cái này hay xỉu, ai chưa thử xem thử nè|Ai hỏi món này thì mình để sẵn đây nha} 👇 {link}";
+  const PAGE_PREF_KEY = 'cloudvideo_fb_pages_by_folder_v1';
+  const COMMENT_PREF_KEY = 'cloudvideo_fb_first_comment_v1';
+  const TEMPLATE_PREF_KEY = 'cloudvideo_fb_spintax_template_v1';
+  const FOLDER_TEMPLATE_PREF_KEY = 'cloudvideo_fb_spintax_by_folder_v1';
+  const LINK_PREF_KEY = 'cloudvideo_fb_link_v1';
+  const FOLDER_LINK_PREF_KEY = 'cloudvideo_fb_link_by_folder_v1';
+  const DEFAULT_SPINTAX = '{Đạo hữu nào tò mò thì ấn vô coi thử|Cái kết thật sự nằm ở đây nè cả nhà|Mới phát hiện cái này hay xỉu, ai chưa thử xem thử nè|Ai hỏi món này thì mình để sẵn đây nha} 👇 {link}';
+
+  function hasHttpUrl(text) {
+    return /https?:\/\/\S+/i.test(String(text || ''));
+  }
 
   function composeCommentWithLink(commentTpl, linkVal) {
-    const tpl = String(commentTpl || "").trim();
-    const lnk = String(linkVal || "").trim();
-    if (!tpl && !lnk) return "";
-    if (!lnk) return tpl.replace(/\{link\}/gi, "").trim();
+    const tpl = String(commentTpl || '').trim();
+    const lnk = String(linkVal || '').trim();
+    if (!tpl && !lnk) return '';
+    if (!lnk) return tpl.replace(/\{link\}/gi, '').trim();
     if (!tpl) return lnk;
     if (/\{link\}/i.test(tpl)) return tpl.replace(/\{link\}/gi, lnk).trim();
     return `${tpl} ${lnk}`;
   }
 
   function resolveSpintaxSample(text) {
-    let out = String(text || "").trim();
+    let out = String(text || '').trim();
     const re = /\{([^{}]+)\}/g;
     for (let i = 0; i < 5 && re.test(out); i++) {
       out = out.replace(/\{([^{}]+)\}/g, (_, group) => {
-        const opts = group
-          .split("|")
-          .map((s) => s.trim())
-          .filter(Boolean);
-        if (opts.length === 0) return "";
+        const opts = group.split('|').map(s => s.trim()).filter(Boolean);
+        if (opts.length === 0) return '';
         return opts[Math.floor(Math.random() * opts.length)];
       });
     }
@@ -47,13 +47,12 @@
   async function pasteIntoInput(inputEl, onAfter) {
     if (!inputEl) return;
     try {
-      if (!navigator.clipboard || !navigator.clipboard.readText)
-        throw new Error("no-api");
+      if (!navigator.clipboard || !navigator.clipboard.readText) throw new Error('no-api');
       const clip = await navigator.clipboard.readText();
       if (clip && clip.trim()) {
         inputEl.value = clip.trim();
         inputEl.focus();
-        if (typeof onAfter === "function") onAfter();
+        if (typeof onAfter === 'function') onAfter();
       }
     } catch {
       inputEl.focus();
@@ -61,16 +60,10 @@
   }
 
   function readLastComment() {
-    try {
-      return localStorage.getItem(COMMENT_PREF_KEY) || "";
-    } catch {
-      return "";
-    }
+    try { return localStorage.getItem(COMMENT_PREF_KEY) || ''; } catch { return ''; }
   }
   function saveLastComment(val) {
-    try {
-      localStorage.setItem(COMMENT_PREF_KEY, String(val || ""));
-    } catch {}
+    try { localStorage.setItem(COMMENT_PREF_KEY, String(val || '')); } catch {}
   }
 
   function readFolderTemplateMap() {
@@ -91,7 +84,7 @@
     }
   }
   function saveSpintaxTemplate(val, folderId) {
-    const clean = String(val || "").trim() || DEFAULT_SPINTAX;
+    const clean = String(val || '').trim() || DEFAULT_SPINTAX;
     try {
       if (folderId) {
         const map = readFolderTemplateMap();
@@ -115,15 +108,15 @@
     try {
       const map = readFolderLinkMap();
       if (folderId && Object.prototype.hasOwnProperty.call(map, folderId)) {
-        return String(map[folderId] || "");
+        return String(map[folderId] || '');
       }
-      return localStorage.getItem(LINK_PREF_KEY) || "";
+      return localStorage.getItem(LINK_PREF_KEY) || '';
     } catch {
-      return "";
+      return '';
     }
   }
   function saveLinkForFolder(val, folderId) {
-    const clean = String(val || "").trim();
+    const clean = String(val || '').trim();
     try {
       if (folderId) {
         const map = readFolderLinkMap();
@@ -142,7 +135,7 @@
 
   function flashSavedLabel(btn, originalText, doneText) {
     if (!btn) return;
-    btn.textContent = doneText || "Đã lưu mẫu!";
+    btn.textContent = doneText || 'Đã lưu mẫu!';
     btn.disabled = true;
     setTimeout(() => {
       btn.textContent = originalText;
@@ -152,16 +145,16 @@
 
   function updateCommentPreview(commentEl, linkEl, wrapEl, textEl) {
     if (!wrapEl || !textEl) return;
-    const rawTpl = (commentEl?.value || "").trim();
-    const rawLink = (linkEl?.value || "").trim();
+    const rawTpl = (commentEl?.value || '').trim();
+    const rawLink = (linkEl?.value || '').trim();
     const merged = composeCommentWithLink(rawTpl, rawLink);
     if (!merged) {
-      wrapEl.classList.add("hidden");
-      textEl.textContent = "";
+      wrapEl.classList.add('hidden');
+      textEl.textContent = '';
       return;
     }
     textEl.textContent = resolveSpintaxSample(merged);
-    wrapEl.classList.remove("hidden");
+    wrapEl.classList.remove('hidden');
   }
 
   let activeVideo = null;
@@ -169,30 +162,26 @@
   let isSubmitting = false;
   let modalEl = null;
   let cachedPages = null;
-  let pagesLoadError = "";
+  let pagesLoadError = '';
 
   // State cho khối hẹn lịch trong tab Tải lên
   let uploadCardEl = null;
   let uploadEnabled = false;
-  let uploadRatioAutoNote = "";
-  let uploadGetFolderId = () => "chung";
+  let uploadRatioAutoNote = '';
+  let uploadGetFolderId = () => 'chung';
 
   function pad2(n) {
-    return String(n).padStart(2, "0");
+    return String(n).padStart(2, '0');
   }
 
   function escapeHtml(str) {
-    return String(str || "").replace(
-      /[&<>"']/g,
-      (ch) =>
-        ({
-          "&": "&amp;",
-          "<": "&lt;",
-          ">": "&gt;",
-          '"': "&quot;",
-          "'": "&#39;",
-        })[ch],
-    );
+    return String(str || '').replace(/[&<>"']/g, ch => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    }[ch]));
   }
 
   function getVnParts(ms) {
@@ -202,7 +191,7 @@
       month: d.getUTCMonth() + 1,
       day: d.getUTCDate(),
       hour: d.getUTCHours(),
-      minute: d.getUTCMinutes(),
+      minute: d.getUTCMinutes()
     };
   }
 
@@ -222,14 +211,14 @@
 
   function formatBadge(unixSec) {
     const sec = Number(unixSec);
-    if (!Number.isFinite(sec) || sec <= 0) return "";
+    if (!Number.isFinite(sec) || sec <= 0) return '';
     const p = getVnParts(sec * 1000);
     return `${pad2(p.hour)}:${pad2(p.minute)} ${pad2(p.day)}/${pad2(p.month)}`;
   }
 
   function formatFullVn(unixSec) {
     const sec = Number(unixSec);
-    if (!Number.isFinite(sec) || sec <= 0) return "";
+    if (!Number.isFinite(sec) || sec <= 0) return '';
     const p = getVnParts(sec * 1000);
     return `${pad2(p.hour)}:${pad2(p.minute)} • ${pad2(p.day)}/${pad2(p.month)}/${p.year}`;
   }
@@ -243,7 +232,7 @@
   function pickDefaultQuickSlot() {
     const nowMs = Date.now();
     const todayStr = toDateInputValue(getVnParts(nowMs));
-    let defaultHour = QUICK_HOURS.find((h) => {
+    let defaultHour = QUICK_HOURS.find(h => {
       const u = vnDateTimeToUnix(todayStr, `${pad2(h)}:00`);
       return u && u * 1000 >= nowMs + MIN_LEAD_MS;
     });
@@ -254,12 +243,7 @@
       targetDate = addDaysToDateStr(todayStr, 1);
       rolled = true;
     }
-    return {
-      hour: defaultHour,
-      dateStr: targetDate,
-      timeStr: `${pad2(defaultHour)}:00`,
-      rolled,
-    };
+    return { hour: defaultHour, dateStr: targetDate, timeStr: `${pad2(defaultHour)}:00`, rolled };
   }
 
   function computeQuickHourTarget(hour) {
@@ -295,22 +279,18 @@
 
   async function loadPages() {
     if (Array.isArray(cachedPages)) return cachedPages;
-    pagesLoadError = "";
+    pagesLoadError = '';
     try {
-      const res = await fetch("/api/schedule-reel?action=pages", {
-        cache: "no-store",
-      });
+      const res = await fetch('/api/schedule-reel?action=pages', { cache: 'no-store' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        pagesLoadError =
-          data.error ||
-          `Không tải được danh sách Fanpage (HTTP ${res.status}).`;
+        pagesLoadError = data.error || `Không tải được danh sách Fanpage (HTTP ${res.status}).`;
         return [];
       }
       cachedPages = Array.isArray(data.pages) ? data.pages : [];
       return cachedPages;
     } catch (err) {
-      pagesLoadError = err?.message || "Lỗi kết nối khi tải danh sách Fanpage.";
+      pagesLoadError = err?.message || 'Lỗi kết nối khi tải danh sách Fanpage.';
       return [];
     }
   }
@@ -328,33 +308,31 @@
 
     const prefMap = readFolderPagePrefs();
     const savedIds = Array.isArray(prefMap[folderId]) ? prefMap[folderId] : [];
-    const validSaved = savedIds.filter((id) => pages.some((p) => p.id === id));
+    const validSaved = savedIds.filter(id => pages.some(p => p.id === id));
     const defaultSelected = validSaved.length > 0 ? validSaved : [pages[0].id];
 
-    container.innerHTML = pages
-      .map((p) => {
-        const checked = defaultSelected.includes(p.id);
-        return `
+    container.innerHTML = pages.map(p => {
+      const checked = defaultSelected.includes(p.id);
+      return `
         <label class="${clsPrefix}-chip inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer transition ${
           checked
-            ? "border-indigo-500 bg-indigo-50 text-indigo-700"
-            : "border-slate-200 bg-white text-slate-600 hover:border-indigo-300"
+            ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+            : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300'
         }">
-          <input type="checkbox" class="${clsPrefix}-checkbox accent-indigo-600" value="${escapeHtml(p.id)}" ${checked ? "checked" : ""} />
+          <input type="checkbox" class="${clsPrefix}-checkbox accent-indigo-600" value="${escapeHtml(p.id)}" ${checked ? 'checked' : ''} />
           <span>${escapeHtml(p.name)}</span>
         </label>
       `;
-      })
-      .join("");
+    }).join('');
 
-    container.querySelectorAll(`.${clsPrefix}-checkbox`).forEach((cb) => {
-      cb.addEventListener("change", () => {
+    container.querySelectorAll(`.${clsPrefix}-checkbox`).forEach(cb => {
+      cb.addEventListener('change', () => {
         const label = cb.closest(`.${clsPrefix}-chip`);
         if (!label) return;
         label.className = `${clsPrefix}-chip inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer transition ${
           cb.checked
-            ? "border-indigo-500 bg-indigo-50 text-indigo-700"
-            : "border-slate-200 bg-white text-slate-600 hover:border-indigo-300"
+            ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+            : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300'
         }`;
       });
     });
@@ -363,39 +341,34 @@
   function renderTimeHint(hintEl, dateStr, timeStr, extraNote) {
     const unix = vnDateTimeToUnix(dateStr, timeStr);
     if (!unix) {
-      hintEl.className =
-        "text-xs rounded-xl px-3 py-2 bg-amber-50 border border-amber-200 text-amber-800";
-      hintEl.textContent = "Hãy chọn đủ ngày và giờ đăng.";
+      hintEl.className = 'text-xs rounded-xl px-3 py-2 bg-amber-50 border border-amber-200 text-amber-800';
+      hintEl.textContent = 'Hãy chọn đủ ngày và giờ đăng.';
       return null;
     }
     const diffMs = unix * 1000 - Date.now();
     if (diffMs < MIN_LEAD_MS) {
-      hintEl.className =
-        "text-xs rounded-xl px-3 py-2 bg-red-50 border border-red-200 text-red-700";
+      hintEl.className = 'text-xs rounded-xl px-3 py-2 bg-red-50 border border-red-200 text-red-700';
       hintEl.textContent = `Giờ chọn (${formatFullVn(unix)}) quá sát. Facebook yêu cầu cách hiện tại ít nhất 10 phút.`;
       return null;
     }
     if (diffMs > MAX_LEAD_MS) {
-      hintEl.className =
-        "text-xs rounded-xl px-3 py-2 bg-red-50 border border-red-200 text-red-700";
-      hintEl.textContent =
-        "Facebook chỉ cho phép lên lịch tối đa 29 ngày kể từ hiện tại.";
+      hintEl.className = 'text-xs rounded-xl px-3 py-2 bg-red-50 border border-red-200 text-red-700';
+      hintEl.textContent = 'Facebook chỉ cho phép lên lịch tối đa 29 ngày kể từ hiện tại.';
       return null;
     }
-    hintEl.className =
-      "text-xs rounded-xl px-3 py-2 bg-indigo-50/70 border border-indigo-200 text-indigo-800";
-    hintEl.textContent = `Sẽ đăng lúc: ${formatFullVn(unix)} (giờ VN)${extraNote ? " — " + extraNote : ""}`;
+    hintEl.className = 'text-xs rounded-xl px-3 py-2 bg-indigo-50/70 border border-indigo-200 text-indigo-800';
+    hintEl.textContent = `Sẽ đăng lúc: ${formatFullVn(unix)} (giờ VN)${extraNote ? ' — ' + extraNote : ''}`;
     return unix;
   }
 
   function highlightQuickButtons(root, cls, activeHour) {
-    root.querySelectorAll(`.${cls}`).forEach((btn) => {
-      const h = Number(btn.getAttribute("data-quick-hour"));
+    root.querySelectorAll(`.${cls}`).forEach(btn => {
+      const h = Number(btn.getAttribute('data-quick-hour'));
       const active = h === activeHour;
       btn.className = `${cls} px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
         active
-          ? "border-indigo-500 bg-indigo-600 text-white"
-          : "border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+          ? 'border-indigo-500 bg-indigo-600 text-white'
+          : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700'
       }`;
     });
   }
@@ -405,10 +378,9 @@
   function ensureModal() {
     if (modalEl) return modalEl;
 
-    const wrap = document.createElement("div");
-    wrap.id = "fbScheduleModal";
-    wrap.className =
-      "hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs";
+    const wrap = document.createElement('div');
+    wrap.id = 'fbScheduleModal';
+    wrap.className = 'hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs';
     wrap.innerHTML = `
       <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden">
         <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-indigo-50/70 to-blue-50/70 shrink-0">
@@ -461,11 +433,9 @@
               <span class="text-[11px] text-slate-400">Tự sang ngày mai nếu &lt; 10 phút</span>
             </div>
             <div class="flex flex-wrap gap-1.5">
-              ${QUICK_HOURS.map(
-                (h) => `
+              ${QUICK_HOURS.map(h => `
                 <button type="button" data-quick-hour="${h}" class="fb-quick-hour-btn px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition">${h}h</button>
-              `,
-              ).join("")}
+              `).join('')}
             </div>
           </div>
 
@@ -548,182 +518,143 @@
     document.body.appendChild(wrap);
     modalEl = wrap;
 
-    const cmtEl = wrap.querySelector("#fbSchedComment");
-    const lnkEl = wrap.querySelector("#fbSchedLink");
-    const prevWrap = wrap.querySelector("#fbSchedPreviewWrap");
-    const prevText = wrap.querySelector("#fbSchedPreviewText");
-    const refreshModalPreview = () =>
-      updateCommentPreview(cmtEl, lnkEl, prevWrap, prevText);
+    const cmtEl = wrap.querySelector('#fbSchedComment');
+    const lnkEl = wrap.querySelector('#fbSchedLink');
+    const prevWrap = wrap.querySelector('#fbSchedPreviewWrap');
+    const prevText = wrap.querySelector('#fbSchedPreviewText');
+    const refreshModalPreview = () => updateCommentPreview(cmtEl, lnkEl, prevWrap, prevText);
 
-    wrap.addEventListener("click", (e) => {
-      if (e.target === wrap && !isSubmitting) close();
-    });
-    wrap.querySelector("#fbSchedCloseBtn").addEventListener("click", () => {
-      if (!isSubmitting) close();
-    });
-    wrap.querySelector("#fbSchedCancelBtn").addEventListener("click", () => {
-      if (!isSubmitting) close();
-    });
+    wrap.addEventListener('click', e => { if (e.target === wrap && !isSubmitting) close(); });
+    wrap.querySelector('#fbSchedCloseBtn').addEventListener('click', () => { if (!isSubmitting) close(); });
+    wrap.querySelector('#fbSchedCancelBtn').addEventListener('click', () => { if (!isSubmitting) close(); });
 
-    wrap.querySelectorAll(".fb-quick-hour-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const hour = Number(btn.getAttribute("data-quick-hour"));
+    wrap.querySelectorAll('.fb-quick-hour-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const hour = Number(btn.getAttribute('data-quick-hour'));
         const t = computeQuickHourTarget(hour);
-        modalEl.querySelector("#fbSchedDate").value = t.dateStr;
-        modalEl.querySelector("#fbSchedTime").value = t.timeStr;
-        highlightQuickButtons(modalEl, "fb-quick-hour-btn", hour);
-        renderTimeHint(
-          modalEl.querySelector("#fbSchedTimeHint"),
-          t.dateStr,
-          t.timeStr,
-          t.rolled
-            ? `Mốc ${hour}h hôm nay đã qua hoặc <10 phút → đã tự chuyển sang ngày mai.`
-            : "",
-        );
+        modalEl.querySelector('#fbSchedDate').value = t.dateStr;
+        modalEl.querySelector('#fbSchedTime').value = t.timeStr;
+        highlightQuickButtons(modalEl, 'fb-quick-hour-btn', hour);
+        renderTimeHint(modalEl.querySelector('#fbSchedTimeHint'), t.dateStr, t.timeStr, t.rolled ? `Mốc ${hour}h hôm nay đã qua hoặc <10 phút → đã tự chuyển sang ngày mai.` : '');
       });
     });
 
     const onDateTimeInput = () => {
       renderTimeHint(
-        modalEl.querySelector("#fbSchedTimeHint"),
-        modalEl.querySelector("#fbSchedDate").value,
-        modalEl.querySelector("#fbSchedTime").value,
-        "",
+        modalEl.querySelector('#fbSchedTimeHint'),
+        modalEl.querySelector('#fbSchedDate').value,
+        modalEl.querySelector('#fbSchedTime').value,
+        ''
       );
     };
-    wrap
-      .querySelector("#fbSchedDate")
-      .addEventListener("input", onDateTimeInput);
-    wrap
-      .querySelector("#fbSchedTime")
-      .addEventListener("input", onDateTimeInput);
-    cmtEl.addEventListener("input", refreshModalPreview);
-    lnkEl.addEventListener("input", refreshModalPreview);
-    wrap
-      .querySelector("#fbSchedSpinPreviewBtn")
-      .addEventListener("click", refreshModalPreview);
+    wrap.querySelector('#fbSchedDate').addEventListener('input', onDateTimeInput);
+    wrap.querySelector('#fbSchedTime').addEventListener('input', onDateTimeInput);
+    cmtEl.addEventListener('input', refreshModalPreview);
+    lnkEl.addEventListener('input', refreshModalPreview);
+    wrap.querySelector('#fbSchedSpinPreviewBtn').addEventListener('click', refreshModalPreview);
 
-    wrap.querySelector("#fbSchedSpintaxBtn").addEventListener("click", () => {
-      cmtEl.value = readSpintaxTemplate(activeVideo?.folderId || "chung");
+    wrap.querySelector('#fbSchedSpintaxBtn').addEventListener('click', () => {
+      cmtEl.value = readSpintaxTemplate(activeVideo?.folderId || 'chung');
       refreshModalPreview();
       cmtEl.focus();
     });
-    wrap.querySelector("#fbSchedSaveTplBtn").addEventListener("click", (e) => {
-      const v = (cmtEl?.value || "").trim();
+    wrap.querySelector('#fbSchedSaveTplBtn').addEventListener('click', e => {
+      const v = (cmtEl?.value || '').trim();
       if (!v) return;
-      saveSpintaxTemplate(v, activeVideo?.folderId || "chung");
+      saveSpintaxTemplate(v, activeVideo?.folderId || 'chung');
       saveLastComment(v);
-      flashSavedLabel(e.currentTarget, "Lưu làm mẫu", "Đã lưu mẫu!");
+      flashSavedLabel(e.currentTarget, 'Lưu làm mẫu', 'Đã lưu mẫu!');
     });
-    wrap
-      .querySelector("#fbSchedPasteLinkBtn")
-      .addEventListener("click", () =>
-        pasteIntoInput(lnkEl, refreshModalPreview),
-      );
-    wrap.querySelector("#fbSchedSaveLinkBtn").addEventListener("click", (e) => {
-      const v = (lnkEl?.value || "").trim();
-      saveLinkForFolder(v, activeVideo?.folderId || "chung");
-      flashSavedLabel(e.currentTarget, "Lưu", v ? "Đã lưu!" : "Đã gỡ!");
+    wrap.querySelector('#fbSchedPasteLinkBtn').addEventListener('click', () => pasteIntoInput(lnkEl, refreshModalPreview));
+    wrap.querySelector('#fbSchedSaveLinkBtn').addEventListener('click', e => {
+      const v = (lnkEl?.value || '').trim();
+      saveLinkForFolder(v, activeVideo?.folderId || 'chung');
+      flashSavedLabel(e.currentTarget, 'Lưu', v ? 'Đã lưu!' : 'Đã gỡ!');
     });
-    wrap.querySelector("#fbSchedClearLinkBtn").addEventListener("click", () => {
-      lnkEl.value = "";
+    wrap.querySelector('#fbSchedClearLinkBtn').addEventListener('click', () => {
+      lnkEl.value = '';
       refreshModalPreview();
       lnkEl.focus();
     });
-    wrap
-      .querySelector("#fbSchedForm")
-      .addEventListener("submit", handleModalSubmit);
+    wrap.querySelector('#fbSchedForm').addEventListener('submit', handleModalSubmit);
 
     return wrap;
   }
 
   function setModalError(msg) {
-    const el = modalEl.querySelector("#fbSchedError");
+    const el = modalEl.querySelector('#fbSchedError');
     if (!msg) {
-      el.classList.add("hidden");
-      el.textContent = "";
+      el.classList.add('hidden');
+      el.textContent = '';
       return;
     }
     el.textContent = msg;
-    el.classList.remove("hidden");
+    el.classList.remove('hidden');
   }
 
   function setModalSubmitting(loading, labelText) {
     isSubmitting = loading;
-    modalEl.querySelector("#fbSchedSubmitBtn").disabled = loading;
-    modalEl.querySelector("#fbSchedCancelBtn").disabled = loading;
-    modalEl.querySelector("#fbSchedCloseBtn").disabled = loading;
-    modalEl.querySelector("#fbSchedSubmitLabel").textContent = loading
-      ? labelText || "Đang xử lý Cloudinary & gửi FB..."
-      : "Xác nhận lên lịch";
+    modalEl.querySelector('#fbSchedSubmitBtn').disabled = loading;
+    modalEl.querySelector('#fbSchedCancelBtn').disabled = loading;
+    modalEl.querySelector('#fbSchedCloseBtn').disabled = loading;
+    modalEl.querySelector('#fbSchedSubmitLabel').textContent = loading
+      ? (labelText || 'Đang xử lý Cloudinary & gửi FB...')
+      : 'Xác nhận lên lịch';
   }
 
   async function handleModalSubmit(e) {
     e.preventDefault();
     if (isSubmitting || !activeVideo) return;
 
-    setModalError("");
-    const pageIds = Array.from(
-      modalEl.querySelectorAll(".fb-page-checkbox:checked"),
-    ).map((el) => el.value);
-    if (
-      Array.isArray(cachedPages) &&
-      cachedPages.length > 0 &&
-      pageIds.length === 0
-    ) {
-      setModalError("Vui lòng chọn ít nhất 1 Fanpage để lên lịch.");
+    setModalError('');
+    const pageIds = Array.from(modalEl.querySelectorAll('.fb-page-checkbox:checked')).map(el => el.value);
+    if (Array.isArray(cachedPages) && cachedPages.length > 0 && pageIds.length === 0) {
+      setModalError('Vui lòng chọn ít nhất 1 Fanpage để lên lịch.');
       return;
     }
 
     const unix = renderTimeHint(
-      modalEl.querySelector("#fbSchedTimeHint"),
-      modalEl.querySelector("#fbSchedDate").value,
-      modalEl.querySelector("#fbSchedTime").value,
-      "",
+      modalEl.querySelector('#fbSchedTimeHint'),
+      modalEl.querySelector('#fbSchedDate').value,
+      modalEl.querySelector('#fbSchedTime').value,
+      ''
     );
     if (!unix) {
-      setModalError(
-        "Vui lòng chọn thời gian hợp lệ (cách hiện tại từ 10 phút đến 29 ngày).",
-      );
+      setModalError('Vui lòng chọn thời gian hợp lệ (cách hiện tại từ 10 phút đến 29 ngày).');
       return;
     }
 
-    const description = modalEl.querySelector("#fbSchedCaption").value.trim();
-    const rawCommentTpl = (
-      modalEl.querySelector("#fbSchedComment")?.value || ""
-    ).trim();
-    const rawLink = (modalEl.querySelector("#fbSchedLink")?.value || "").trim();
+    const description = modalEl.querySelector('#fbSchedCaption').value.trim();
+    const rawCommentTpl = (modalEl.querySelector('#fbSchedComment')?.value || '').trim();
+    const rawLink = (modalEl.querySelector('#fbSchedLink')?.value || '').trim();
     if (rawCommentTpl) saveLastComment(rawCommentTpl);
     const firstComment = composeCommentWithLink(rawCommentTpl, rawLink);
-    const ratioInput = modalEl.querySelector(
-      'input[name="fbSchedRatio"]:checked',
-    );
-    const ratio = ratioInput ? ratioInput.value : "9:16";
+    if (firstComment && !hasHttpUrl(firstComment)) {
+      const okProceed = window.confirm('Bình luận đầu tiên đang chưa có link (https://...). Bạn vẫn muốn lên lịch chứ?');
+      if (!okProceed) return;
+    }
+    const ratioInput = modalEl.querySelector('input[name="fbSchedRatio"]:checked');
+    const ratio = ratioInput ? ratioInput.value : '9:16';
 
     saveFolderPagePref(activeVideo.folderId, pageIds);
-    setModalSubmitting(
-      true,
-      pageIds.length > 1
-        ? `Đang xử lý & hẹn lịch cho ${pageIds.length} trang...`
-        : "Đang xử lý Cloudinary & gửi FB...",
-    );
+    setModalSubmitting(true, pageIds.length > 1 ? `Đang xử lý & hẹn lịch cho ${pageIds.length} trang...` : 'Đang xử lý Cloudinary & gửi FB...');
 
     try {
-      const res = await fetch("/api/schedule-reel", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+      const res = await fetch('/api/schedule-reel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           pageIds,
-          publicId: activeVideo.publicId || "",
+          publicId: activeVideo.publicId || '',
           cloudinaryUrl: activeVideo.url,
           description,
           firstComment,
           scheduledUnixTime: unix,
           ratio,
-          title: activeVideo.title || "",
-          fileName: activeVideo.fileName || "",
-          posted: Boolean(activeVideo.posted),
-        }),
+          title: activeVideo.title || '',
+          fileName: activeVideo.fileName || '',
+          posted: Boolean(activeVideo.posted)
+        })
       });
 
       const data = await res.json().catch(() => ({}));
@@ -731,18 +662,18 @@
         throw new Error(data.error || `Lỗi server (HTTP ${res.status})`);
       }
 
-      if (typeof activeCallbacks.onScheduled === "function") {
+      if (typeof activeCallbacks.onScheduled === 'function') {
         activeCallbacks.onScheduled({
           videoId: activeVideo.id,
           fbReelId: data.video_id,
-          fbPages: data.fbPages || "",
+          fbPages: data.fbPages || '',
           scheduledAt: data.scheduledUnixTime || unix,
-          warning: data.warning || "",
+          warning: data.warning || ''
         });
       }
       close();
     } catch (err) {
-      setModalError(err?.message || "Không thể lên lịch đăng Reels.");
+      setModalError(err?.message || 'Không thể lên lịch đăng Reels.');
     } finally {
       setModalSubmitting(false);
     }
@@ -754,118 +685,98 @@
     activeVideo = video;
     activeCallbacks = callbacks || {};
 
-    const folderId = video.folderId || "chung";
-    modalEl.querySelector("#fbSchedFileName").textContent =
-      video.fileName || "";
-    modalEl.querySelector("#fbSchedCaption").value = video.title || "";
-    const cmtEl = modalEl.querySelector("#fbSchedComment");
-    const lnkEl = modalEl.querySelector("#fbSchedLink");
+    const folderId = video.folderId || 'chung';
+    modalEl.querySelector('#fbSchedFileName').textContent = video.fileName || '';
+    modalEl.querySelector('#fbSchedCaption').value = video.title || '';
+    const cmtEl = modalEl.querySelector('#fbSchedComment');
+    const lnkEl = modalEl.querySelector('#fbSchedLink');
     if (cmtEl) cmtEl.value = readSpintaxTemplate(folderId);
     if (lnkEl) lnkEl.value = readSavedLink(folderId);
     updateCommentPreview(
       cmtEl,
       lnkEl,
-      modalEl.querySelector("#fbSchedPreviewWrap"),
-      modalEl.querySelector("#fbSchedPreviewText"),
+      modalEl.querySelector('#fbSchedPreviewWrap'),
+      modalEl.querySelector('#fbSchedPreviewText')
     );
 
-    setModalError("");
+    setModalError('');
     setModalSubmitting(false);
 
     const def = pickDefaultQuickSlot();
-    modalEl.querySelector("#fbSchedDate").value = def.dateStr;
-    modalEl.querySelector("#fbSchedTime").value = def.timeStr;
-    highlightQuickButtons(modalEl, "fb-quick-hour-btn", def.hour);
+    modalEl.querySelector('#fbSchedDate').value = def.dateStr;
+    modalEl.querySelector('#fbSchedTime').value = def.timeStr;
+    highlightQuickButtons(modalEl, 'fb-quick-hour-btn', def.hour);
     renderTimeHint(
-      modalEl.querySelector("#fbSchedTimeHint"),
+      modalEl.querySelector('#fbSchedTimeHint'),
       def.dateStr,
       def.timeStr,
-      def.rolled
-        ? `Mốc ${def.hour}h hôm nay đã qua → đã tự chuyển sang ngày mai.`
-        : "",
+      def.rolled ? `Mốc ${def.hour}h hôm nay đã qua → đã tự chuyển sang ngày mai.` : ''
     );
 
-    if (
-      video.scheduledAt &&
-      Number(video.scheduledAt) > Math.floor(Date.now() / 1000)
-    ) {
+    if (video.scheduledAt && Number(video.scheduledAt) > Math.floor(Date.now() / 1000)) {
       const p = getVnParts(Number(video.scheduledAt) * 1000);
-      modalEl.querySelector("#fbSchedDate").value = toDateInputValue(p);
-      modalEl.querySelector("#fbSchedTime").value = toTimeInputValue(p);
-      highlightQuickButtons(modalEl, "fb-quick-hour-btn", -1);
+      modalEl.querySelector('#fbSchedDate').value = toDateInputValue(p);
+      modalEl.querySelector('#fbSchedTime').value = toTimeInputValue(p);
+      highlightQuickButtons(modalEl, 'fb-quick-hour-btn', -1);
       renderTimeHint(
-        modalEl.querySelector("#fbSchedTimeHint"),
+        modalEl.querySelector('#fbSchedTimeHint'),
         toDateInputValue(p),
         toTimeInputValue(p),
-        video.fbPages
-          ? `Đang có lịch trên: ${video.fbPages}.`
-          : "Video này đang có lịch hẹn.",
+        video.fbPages ? `Đang có lịch trên: ${video.fbPages}.` : 'Video này đang có lịch hẹn.'
       );
     }
 
-    modalEl.classList.remove("hidden");
+    modalEl.classList.remove('hidden');
     const pages = await loadPages();
-    renderPageCheckboxesInto(
-      modalEl.querySelector("#fbSchedPagesContainer"),
-      pages,
-      folderId,
-      "fb-page",
-    );
+    renderPageCheckboxesInto(modalEl.querySelector('#fbSchedPagesContainer'), pages, folderId, 'fb-page');
   }
 
   function close() {
     if (!modalEl) return;
-    modalEl.classList.add("hidden");
+    modalEl.classList.add('hidden');
     activeVideo = null;
   }
 
   // ==================== PHẦN 2: CÔNG TẮC GẠT TRONG TAB TẢI LÊN ====================
 
   function syncUploadButtonState() {
-    const btn = document.getElementById("saveToCloudBtn");
+    const btn = document.getElementById('saveToCloudBtn');
     if (!btn) return;
-    const span = btn.querySelector("span");
-    const delOnly = Boolean(
-      uploadCardEl && uploadCardEl.querySelector("#upFbDeleteAfter")?.checked,
-    );
+    const span = btn.querySelector('span');
+    const delOnly = Boolean(uploadCardEl && uploadCardEl.querySelector('#upFbDeleteAfter')?.checked);
     if (uploadEnabled) {
-      btn.classList.remove("bg-blue-600", "hover:bg-blue-700");
-      btn.classList.add("bg-indigo-600", "hover:bg-indigo-700");
-      if (span)
-        span.textContent = delOnly
-          ? "Lên lịch FB (không lưu kho Cloudinary)"
-          : "Tải lên & Lên lịch Facebook Reels";
+      btn.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+      btn.classList.add('bg-indigo-600', 'hover:bg-indigo-700');
+      if (span) span.textContent = delOnly ? 'Lên lịch FB (không lưu kho Cloudinary)' : 'Tải lên & Lên lịch Facebook Reels';
     } else {
-      btn.classList.remove("bg-indigo-600", "hover:bg-indigo-700");
-      btn.classList.add("bg-blue-600", "hover:bg-blue-700");
-      if (span) span.textContent = "Lưu & Đồng bộ lên Cloudinary";
+      btn.classList.remove('bg-indigo-600', 'hover:bg-indigo-700');
+      btn.classList.add('bg-blue-600', 'hover:bg-blue-700');
+      if (span) span.textContent = 'Lưu & Đồng bộ lên Cloudinary';
     }
   }
 
   function updateUploadTimeHint(extraNote) {
     if (!uploadCardEl) return null;
     return renderTimeHint(
-      uploadCardEl.querySelector("#upFbTimeHint"),
-      uploadCardEl.querySelector("#upFbDate").value,
-      uploadCardEl.querySelector("#upFbTime").value,
-      extraNote || "",
+      uploadCardEl.querySelector('#upFbTimeHint'),
+      uploadCardEl.querySelector('#upFbDate').value,
+      uploadCardEl.querySelector('#upFbTime').value,
+      extraNote || ''
     );
   }
 
   function applyUploadRatioAutoDetect() {
     if (!uploadCardEl) return;
-    const preview = document.getElementById("uploadPreviewVideo");
-    const noteEl = uploadCardEl.querySelector("#upFbRatioAutoNote");
+    const preview = document.getElementById('uploadPreviewVideo');
+    const noteEl = uploadCardEl.querySelector('#upFbRatioAutoNote');
     if (!preview || !preview.videoWidth || !preview.videoHeight) {
-      if (noteEl) noteEl.classList.add("hidden");
+      if (noteEl) noteEl.classList.add('hidden');
       return;
     }
 
     const isVertical = preview.videoHeight > preview.videoWidth * 1.1;
-    const targetVal = isVertical ? "original" : "9:16";
-    const radio = uploadCardEl.querySelector(
-      `input[name="upFbRatio"][value="${targetVal}"]`,
-    );
+    const targetVal = isVertical ? 'original' : '9:16';
+    const radio = uploadCardEl.querySelector(`input[name="upFbRatio"][value="${targetVal}"]`);
     if (radio) radio.checked = true;
 
     if (noteEl) {
@@ -873,21 +784,20 @@
         ? `Video đã dọc (${preview.videoWidth}×${preview.videoHeight}) → tự chọn Giữ nguyên gốc để đỡ tốn credit.`
         : `Video đang ngang/vuông (${preview.videoWidth}×${preview.videoHeight}) → tự chọn 9:16 nền mờ.`;
       noteEl.textContent = uploadRatioAutoNote;
-      noteEl.classList.remove("hidden");
+      noteEl.classList.remove('hidden');
     }
   }
 
   function initUploadSection({ getActiveFolderId } = {}) {
-    if (typeof getActiveFolderId === "function") {
+    if (typeof getActiveFolderId === 'function') {
       uploadGetFolderId = getActiveFolderId;
     }
-    const anchor = document.getElementById("uploadProgressWrap");
+    const anchor = document.getElementById('uploadProgressWrap');
     if (!anchor || uploadCardEl) return;
 
-    const card = document.createElement("div");
-    card.id = "uploadFbScheduleCard";
-    card.className =
-      "rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-3 transition";
+    const card = document.createElement('div');
+    card.id = 'uploadFbScheduleCard';
+    card.className = 'rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-3 transition';
     card.innerHTML = `
       <div class="flex items-center justify-between gap-3">
         <label for="upFbScheduleToggle" class="flex items-center gap-2.5 cursor-pointer select-none">
@@ -915,11 +825,9 @@
             <span class="text-[11px] text-slate-400">Tự sang ngày mai nếu &lt; 10 phút</span>
           </div>
           <div class="flex flex-wrap gap-1.5">
-            ${QUICK_HOURS.map(
-              (h) => `
+            ${QUICK_HOURS.map(h => `
               <button type="button" data-quick-hour="${h}" class="up-fb-quick-hour-btn px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition">${h}h</button>
-            `,
-            ).join("")}
+            `).join('')}
           </div>
         </div>
 
@@ -994,119 +902,92 @@
     anchor.parentNode.insertBefore(card, anchor);
     uploadCardEl = card;
 
-    const toggle = card.querySelector("#upFbScheduleToggle");
-    const body = card.querySelector("#upFbScheduleBody");
-    const upCmt = card.querySelector("#upFbComment");
-    const upLnk = card.querySelector("#upFbLink");
-    const upPrevWrap = card.querySelector("#upFbPreviewWrap");
-    const upPrevText = card.querySelector("#upFbPreviewText");
-    const refreshUploadPreview = () =>
-      updateCommentPreview(upCmt, upLnk, upPrevWrap, upPrevText);
+    const toggle = card.querySelector('#upFbScheduleToggle');
+    const body = card.querySelector('#upFbScheduleBody');
+    const upCmt = card.querySelector('#upFbComment');
+    const upLnk = card.querySelector('#upFbLink');
+    const upPrevWrap = card.querySelector('#upFbPreviewWrap');
+    const upPrevText = card.querySelector('#upFbPreviewText');
+    const refreshUploadPreview = () => updateCommentPreview(upCmt, upLnk, upPrevWrap, upPrevText);
 
     const def = pickDefaultQuickSlot();
-    card.querySelector("#upFbDate").value = def.dateStr;
-    card.querySelector("#upFbTime").value = def.timeStr;
-    highlightQuickButtons(card, "up-fb-quick-hour-btn", def.hour);
-    updateUploadTimeHint(
-      def.rolled
-        ? `Mốc ${def.hour}h hôm nay đã qua → đã tự chuyển sang ngày mai.`
-        : "",
-    );
+    card.querySelector('#upFbDate').value = def.dateStr;
+    card.querySelector('#upFbTime').value = def.timeStr;
+    highlightQuickButtons(card, 'up-fb-quick-hour-btn', def.hour);
+    updateUploadTimeHint(def.rolled ? `Mốc ${def.hour}h hôm nay đã qua → đã tự chuyển sang ngày mai.` : '');
 
-    toggle.addEventListener("change", async () => {
+    toggle.addEventListener('change', async () => {
       uploadEnabled = toggle.checked;
-      body.classList.toggle("hidden", !uploadEnabled);
+      body.classList.toggle('hidden', !uploadEnabled);
       card.className = uploadEnabled
-        ? "rounded-xl bg-indigo-50/40 border border-indigo-200 p-3 space-y-3 transition"
-        : "rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-3 transition";
+        ? 'rounded-xl bg-indigo-50/40 border border-indigo-200 p-3 space-y-3 transition'
+        : 'rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-3 transition';
       syncUploadButtonState();
 
       if (uploadEnabled) {
         applyUploadRatioAutoDetect();
-        const folderId = uploadGetFolderId() || "chung";
-        if (upCmt && !upCmt.value.trim())
-          upCmt.value = readSpintaxTemplate(folderId);
+        const folderId = uploadGetFolderId() || 'chung';
+        if (upCmt && !upCmt.value.trim()) upCmt.value = readSpintaxTemplate(folderId);
         if (upLnk && !upLnk.value.trim()) upLnk.value = readSavedLink(folderId);
         refreshUploadPreview();
         const pages = await loadPages();
-        renderPageCheckboxesInto(
-          card.querySelector("#upFbPagesContainer"),
-          pages,
-          folderId,
-          "up-fb-page",
-        );
+        renderPageCheckboxesInto(card.querySelector('#upFbPagesContainer'), pages, folderId, 'up-fb-page');
       }
     });
 
-    card.querySelectorAll(".up-fb-quick-hour-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const hour = Number(btn.getAttribute("data-quick-hour"));
+    card.querySelectorAll('.up-fb-quick-hour-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const hour = Number(btn.getAttribute('data-quick-hour'));
         const t = computeQuickHourTarget(hour);
-        card.querySelector("#upFbDate").value = t.dateStr;
-        card.querySelector("#upFbTime").value = t.timeStr;
-        highlightQuickButtons(card, "up-fb-quick-hour-btn", hour);
-        updateUploadTimeHint(
-          t.rolled
-            ? `Mốc ${hour}h hôm nay đã qua hoặc <10 phút → đã tự chuyển sang ngày mai.`
-            : "",
-        );
+        card.querySelector('#upFbDate').value = t.dateStr;
+        card.querySelector('#upFbTime').value = t.timeStr;
+        highlightQuickButtons(card, 'up-fb-quick-hour-btn', hour);
+        updateUploadTimeHint(t.rolled ? `Mốc ${hour}h hôm nay đã qua hoặc <10 phút → đã tự chuyển sang ngày mai.` : '');
       });
     });
 
-    card
-      .querySelector("#upFbDate")
-      .addEventListener("input", () => updateUploadTimeHint(""));
-    card
-      .querySelector("#upFbTime")
-      .addEventListener("input", () => updateUploadTimeHint(""));
-    card
-      .querySelector("#upFbDeleteAfter")
-      .addEventListener("change", syncUploadButtonState);
+    card.querySelector('#upFbDate').addEventListener('input', () => updateUploadTimeHint(''));
+    card.querySelector('#upFbTime').addEventListener('input', () => updateUploadTimeHint(''));
+    card.querySelector('#upFbDeleteAfter').addEventListener('change', syncUploadButtonState);
 
-    const initialFolderId = uploadGetFolderId() || "chung";
+    const initialFolderId = uploadGetFolderId() || 'chung';
     if (upCmt) upCmt.value = readSpintaxTemplate(initialFolderId);
     if (upLnk) upLnk.value = readSavedLink(initialFolderId);
     refreshUploadPreview();
 
-    upCmt.addEventListener("input", refreshUploadPreview);
-    upLnk.addEventListener("input", refreshUploadPreview);
-    card
-      .querySelector("#upFbSpinPreviewBtn")
-      .addEventListener("click", refreshUploadPreview);
+    upCmt.addEventListener('input', refreshUploadPreview);
+    upLnk.addEventListener('input', refreshUploadPreview);
+    card.querySelector('#upFbSpinPreviewBtn').addEventListener('click', refreshUploadPreview);
 
-    card.querySelector("#upFbSpintaxBtn").addEventListener("click", () => {
+    card.querySelector('#upFbSpintaxBtn').addEventListener('click', () => {
       if (!upCmt) return;
-      upCmt.value = readSpintaxTemplate(uploadGetFolderId() || "chung");
+      upCmt.value = readSpintaxTemplate(uploadGetFolderId() || 'chung');
       refreshUploadPreview();
       upCmt.focus();
     });
-    card
-      .querySelector("#upFbPasteLinkBtn")
-      .addEventListener("click", () =>
-        pasteIntoInput(upLnk, refreshUploadPreview),
-      );
-    card.querySelector("#upFbSaveLinkBtn").addEventListener("click", (e) => {
-      const v = (upLnk?.value || "").trim();
-      saveLinkForFolder(v, uploadGetFolderId() || "chung");
-      flashSavedLabel(e.currentTarget, "Lưu", v ? "Đã lưu!" : "Đã gỡ!");
+    card.querySelector('#upFbPasteLinkBtn').addEventListener('click', () => pasteIntoInput(upLnk, refreshUploadPreview));
+    card.querySelector('#upFbSaveLinkBtn').addEventListener('click', e => {
+      const v = (upLnk?.value || '').trim();
+      saveLinkForFolder(v, uploadGetFolderId() || 'chung');
+      flashSavedLabel(e.currentTarget, 'Lưu', v ? 'Đã lưu!' : 'Đã gỡ!');
     });
-    card.querySelector("#upFbClearLinkBtn").addEventListener("click", () => {
-      upLnk.value = "";
+    card.querySelector('#upFbClearLinkBtn').addEventListener('click', () => {
+      upLnk.value = '';
       refreshUploadPreview();
       upLnk.focus();
     });
-    card.querySelector("#upFbSaveTplBtn").addEventListener("click", (e) => {
-      const v = (upCmt?.value || "").trim();
+    card.querySelector('#upFbSaveTplBtn').addEventListener('click', e => {
+      const v = (upCmt?.value || '').trim();
       if (!v) return;
-      saveSpintaxTemplate(v, uploadGetFolderId() || "chung");
+      saveSpintaxTemplate(v, uploadGetFolderId() || 'chung');
       saveLastComment(v);
-      flashSavedLabel(e.currentTarget, "Lưu làm mẫu", "Đã lưu mẫu!");
+      flashSavedLabel(e.currentTarget, 'Lưu làm mẫu', 'Đã lưu mẫu!');
     });
 
     // Tự động nhận diện video dọc/ngang ngay khi chọn file preview
-    const previewVideo = document.getElementById("uploadPreviewVideo");
+    const previewVideo = document.getElementById('uploadPreviewVideo');
     if (previewVideo) {
-      previewVideo.addEventListener("loadedmetadata", () => {
+      previewVideo.addEventListener('loadedmetadata', () => {
         applyUploadRatioAutoDetect();
       });
     }
@@ -1116,24 +997,19 @@
 
   function refreshUploadPagesForFolder(folderId) {
     if (!uploadCardEl) return;
-    const fid = folderId || "chung";
-    const upCmt = uploadCardEl.querySelector("#upFbComment");
-    const upLnk = uploadCardEl.querySelector("#upFbLink");
+    const fid = folderId || 'chung';
+    const upCmt = uploadCardEl.querySelector('#upFbComment');
+    const upLnk = uploadCardEl.querySelector('#upFbLink');
     if (upCmt) upCmt.value = readSpintaxTemplate(fid);
     if (upLnk) upLnk.value = readSavedLink(fid);
     updateCommentPreview(
       upCmt,
       upLnk,
-      uploadCardEl.querySelector("#upFbPreviewWrap"),
-      uploadCardEl.querySelector("#upFbPreviewText"),
+      uploadCardEl.querySelector('#upFbPreviewWrap'),
+      uploadCardEl.querySelector('#upFbPreviewText')
     );
     if (uploadEnabled && Array.isArray(cachedPages)) {
-      renderPageCheckboxesInto(
-        uploadCardEl.querySelector("#upFbPagesContainer"),
-        cachedPages,
-        fid,
-        "up-fb-page",
-      );
+      renderPageCheckboxesInto(uploadCardEl.querySelector('#upFbPagesContainer'), cachedPages, fid, 'up-fb-page');
     }
   }
 
@@ -1144,75 +1020,41 @@
   function validateUploadSchedule(folderId) {
     if (!isUploadScheduleEnabled()) return { ok: true, enabled: false };
 
-    const pageIds = Array.from(
-      uploadCardEl.querySelectorAll(".up-fb-page-checkbox:checked"),
-    ).map((el) => el.value);
+    const pageIds = Array.from(uploadCardEl.querySelectorAll('.up-fb-page-checkbox:checked')).map(el => el.value);
     if (pagesLoadError) {
       return { ok: false, error: pagesLoadError };
     }
-    if (
-      Array.isArray(cachedPages) &&
-      cachedPages.length > 0 &&
-      pageIds.length === 0
-    ) {
-      return {
-        ok: false,
-        error: "Vui lòng chọn ít nhất 1 Fanpage để lên lịch.",
-      };
+    if (Array.isArray(cachedPages) && cachedPages.length > 0 && pageIds.length === 0) {
+      return { ok: false, error: 'Vui lòng chọn ít nhất 1 Fanpage để lên lịch.' };
     }
 
-    const unix = updateUploadTimeHint("");
+    const unix = updateUploadTimeHint('');
     if (!unix) {
-      return {
-        ok: false,
-        error:
-          "Vui lòng chọn thời gian đăng Facebook hợp lệ (cách hiện tại từ 10 phút đến 29 ngày).",
-      };
+      return { ok: false, error: 'Vui lòng chọn thời gian đăng Facebook hợp lệ (cách hiện tại từ 10 phút đến 29 ngày).' };
     }
 
-    const ratioInput = uploadCardEl.querySelector(
-      'input[name="upFbRatio"]:checked',
-    );
-    const ratio = ratioInput ? ratioInput.value : "9:16";
-    const deleteFromCloudinaryAfter = Boolean(
-      uploadCardEl.querySelector("#upFbDeleteAfter")?.checked,
-    );
-    const rawCommentTpl = (
-      uploadCardEl.querySelector("#upFbComment")?.value || ""
-    ).trim();
-    const rawLink = (
-      uploadCardEl.querySelector("#upFbLink")?.value || ""
-    ).trim();
+    const ratioInput = uploadCardEl.querySelector('input[name="upFbRatio"]:checked');
+    const ratio = ratioInput ? ratioInput.value : '9:16';
+    const deleteFromCloudinaryAfter = Boolean(uploadCardEl.querySelector('#upFbDeleteAfter')?.checked);
+    const rawCommentTpl = (uploadCardEl.querySelector('#upFbComment')?.value || '').trim();
+    const rawLink = (uploadCardEl.querySelector('#upFbLink')?.value || '').trim();
     if (rawCommentTpl) saveLastComment(rawCommentTpl);
     const firstComment = composeCommentWithLink(rawCommentTpl, rawLink);
+    if (firstComment && !hasHttpUrl(firstComment)) {
+      const okProceed = window.confirm('Bình luận đầu tiên đang chưa có link (https://...). Bạn vẫn muốn lên lịch chứ?');
+      if (!okProceed) {
+        return { ok: false, error: 'Đã tạm dừng để bạn gắn thêm link tiếp thị.' };
+      }
+    }
 
-    saveFolderPagePref(folderId || uploadGetFolderId() || "chung", pageIds);
-    return {
-      ok: true,
-      enabled: true,
-      pageIds,
-      scheduledUnixTime: unix,
-      ratio,
-      deleteFromCloudinaryAfter,
-      firstComment,
-    };
+    saveFolderPagePref(folderId || uploadGetFolderId() || 'chung', pageIds);
+    return { ok: true, enabled: true, pageIds, scheduledUnixTime: unix, ratio, deleteFromCloudinaryAfter, firstComment };
   }
 
-  async function scheduleAfterUpload({
-    publicId,
-    cloudinaryUrl,
-    description,
-    title,
-    fileName,
-    pageIds,
-    scheduledUnixTime,
-    ratio,
-    deleteFromCloudinaryAfter,
-    firstComment,
-  }) {
-    const res = await fetch("/api/schedule-reel", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
+  async function scheduleAfterUpload({ publicId, cloudinaryUrl, description, title, fileName, pageIds, scheduledUnixTime, ratio, deleteFromCloudinaryAfter, firstComment }) {
+    const res = await fetch('/api/schedule-reel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         pageIds,
         publicId,
@@ -1220,12 +1062,12 @@
         description,
         scheduledUnixTime,
         ratio,
-        firstComment: String(firstComment || "").trim(),
+        firstComment: String(firstComment || '').trim(),
         deleteFromCloudinaryAfter: Boolean(deleteFromCloudinaryAfter),
         title,
         fileName,
-        posted: false,
-      }),
+        posted: false
+      })
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) {
@@ -1244,6 +1086,6 @@
     isUploadScheduleEnabled,
     validateUploadSchedule,
     scheduleAfterUpload,
-    syncUploadButtonState,
+    syncUploadButtonState
   };
 })();

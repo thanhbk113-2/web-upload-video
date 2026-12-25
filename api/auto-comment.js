@@ -1,4 +1,4 @@
-const crypto = require("crypto");
+const crypto = require('crypto');
 
 // Vercel Serverless Function — Hàng đợi & tự động bình luận đầu tiên (gắn link tiếp thị)
 // cho các video Facebook Reels đã lên lịch, hỗ trợ xoay vòng nội dung Spintax: {câu 1|câu 2|câu 3}.
@@ -19,24 +19,20 @@ const KEEP_DONE_DAYS = 30;
 
 function getEnv() {
   return {
-    cloudName: (process.env.CLOUDINARY_CLOUD_NAME || "").trim(),
-    apiKey: (process.env.CLOUDINARY_API_KEY || "").trim(),
-    apiSecret: (process.env.CLOUDINARY_API_SECRET || "").trim(),
-    rootFolder: (process.env.CLOUDINARY_ROOT_FOLDER || "video-upload")
-      .trim()
-      .replace(/^\/+|\/+$/g, ""),
-    fbPagesJson: (process.env.FB_PAGES_JSON || "").trim(),
-    fbPageId: (process.env.FB_PAGE_ID || "").trim(),
-    fbAccessToken: (process.env.FB_PAGE_ACCESS_TOKEN || "").trim(),
-    fbGraphVersion: (process.env.FB_GRAPH_VERSION || "v27.0").trim(),
-    cronSecret: (process.env.CRON_SECRET || "").trim(),
+    cloudName: (process.env.CLOUDINARY_CLOUD_NAME || '').trim(),
+    apiKey: (process.env.CLOUDINARY_API_KEY || '').trim(),
+    apiSecret: (process.env.CLOUDINARY_API_SECRET || '').trim(),
+    rootFolder: (process.env.CLOUDINARY_ROOT_FOLDER || 'video-upload').trim().replace(/^\/+|\/+$/g, ''),
+    fbPagesJson: (process.env.FB_PAGES_JSON || '').trim(),
+    fbPageId: (process.env.FB_PAGE_ID || '').trim(),
+    fbAccessToken: (process.env.FB_PAGE_ACCESS_TOKEN || '').trim(),
+    fbGraphVersion: (process.env.FB_GRAPH_VERSION || 'v27.0').trim(),
+    cronSecret: (process.env.CRON_SECRET || '').trim()
   };
 }
 
 function getQueuePublicId(env) {
-  return env.rootFolder
-    ? `${env.rootFolder}/_cloudvideo_comment_queue.json`
-    : "_cloudvideo_comment_queue.json";
+  return env.rootFolder ? `${env.rootFolder}/_cloudvideo_comment_queue.json` : '_cloudvideo_comment_queue.json';
 }
 
 function getConfiguredPageTokenMap(env) {
@@ -46,8 +42,8 @@ function getConfiguredPageTokenMap(env) {
       const parsed = JSON.parse(env.fbPagesJson);
       if (Array.isArray(parsed)) {
         for (const p of parsed) {
-          const id = String(p?.id || "").trim();
-          const token = String(p?.token || p?.access_token || "").trim();
+          const id = String(p?.id || '').trim();
+          const token = String(p?.token || p?.access_token || '').trim();
           if (id && token) map.set(id, token);
         }
       }
@@ -63,15 +59,12 @@ function getConfiguredPageTokenMap(env) {
 
 // Giải mã Spintax {câu 1|câu 2|câu 3} -> chọn ngẫu nhiên 1 biến thể
 function resolveSpintax(template) {
-  let text = String(template || "").trim();
+  let text = String(template || '').trim();
   const re = /\{([^{}]+)\}/g;
   for (let i = 0; i < 5 && re.test(text); i++) {
     text = text.replace(/\{([^{}]+)\}/g, (_, group) => {
-      const opts = group
-        .split("|")
-        .map((s) => s.trim())
-        .filter(Boolean);
-      if (opts.length === 0) return "";
+      const opts = group.split('|').map(s => s.trim()).filter(Boolean);
+      if (opts.length === 0) return '';
       return opts[Math.floor(Math.random() * opts.length)];
     });
   }
@@ -79,11 +72,11 @@ function resolveSpintax(template) {
 }
 
 function encodePathSegments(p) {
-  return String(p || "")
-    .split("/")
+  return String(p || '')
+    .split('/')
     .filter(Boolean)
     .map(encodeURIComponent)
-    .join("/");
+    .join('/');
 }
 
 async function parseJsonSafe(res) {
@@ -97,16 +90,12 @@ async function parseJsonSafe(res) {
 
 async function loadQueue(env) {
   const baseUrl = `https://api.cloudinary.com/v1_1/${encodeURIComponent(env.cloudName)}`;
-  const auth =
-    "Basic " + Buffer.from(`${env.apiKey}:${env.apiSecret}`).toString("base64");
+  const auth = 'Basic ' + Buffer.from(`${env.apiKey}:${env.apiSecret}`).toString('base64');
   const publicId = getQueuePublicId(env);
 
-  const metaRes = await fetch(
-    `${baseUrl}/resources/raw/upload/${encodePathSegments(publicId)}`,
-    {
-      headers: { Authorization: auth },
-    },
-  );
+  const metaRes = await fetch(`${baseUrl}/resources/raw/upload/${encodePathSegments(publicId)}`, {
+    headers: { Authorization: auth }
+  });
   if (metaRes.status === 404 || !metaRes.ok) {
     return [];
   }
@@ -114,9 +103,7 @@ async function loadQueue(env) {
   const rawUrl = meta?.secure_url || meta?.url;
   if (!rawUrl) return [];
 
-  const fileRes = await fetch(`${rawUrl}?t=${Date.now()}`, {
-    cache: "no-store",
-  });
+  const fileRes = await fetch(`${rawUrl}?t=${Date.now()}`, { cache: 'no-store' });
   if (!fileRes.ok) return [];
   const parsed = await fileRes.json().catch(() => ({}));
   return Array.isArray(parsed.items) ? parsed.items : [];
@@ -129,39 +116,35 @@ async function saveQueue(env, items) {
   const minKeepSec = nowSec - KEEP_DONE_DAYS * 86400;
 
   // Dọn bớt mục đã hoàn tất quá 30 ngày để file JSON luôn gọn nhẹ
-  const pruned = items.filter((item) => {
+  const pruned = items.filter(item => {
     if (!item.commented && !item.failedPermanent) return true;
-    const stamp = Number(
-      item.commentedAt || item.scheduledAt || item.createdAt || nowSec,
-    );
+    const stamp = Number(item.commentedAt || item.scheduledAt || item.createdAt || nowSec);
     return stamp >= minKeepSec;
   });
 
   const payload = {
     items: pruned,
-    updatedAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
   };
 
   const timestamp = Math.floor(Date.now() / 1000);
   const signStr = `invalidate=true&overwrite=true&public_id=${publicId}&timestamp=${timestamp}${env.apiSecret}`;
-  const signature = crypto.createHash("sha1").update(signStr).digest("hex");
+  const signature = crypto.createHash('sha1').update(signStr).digest('hex');
 
-  const dataUri =
-    "data:application/json;base64," +
-    Buffer.from(JSON.stringify(payload), "utf8").toString("base64");
+  const dataUri = 'data:application/json;base64,' + Buffer.from(JSON.stringify(payload), 'utf8').toString('base64');
   const form = new URLSearchParams();
-  form.append("file", dataUri);
-  form.append("api_key", env.apiKey);
-  form.append("timestamp", String(timestamp));
-  form.append("signature", signature);
-  form.append("public_id", publicId);
-  form.append("overwrite", "true");
-  form.append("invalidate", "true");
+  form.append('file', dataUri);
+  form.append('api_key', env.apiKey);
+  form.append('timestamp', String(timestamp));
+  form.append('signature', signature);
+  form.append('public_id', publicId);
+  form.append('overwrite', 'true');
+  form.append('invalidate', 'true');
 
   const upRes = await fetch(`${baseUrl}/raw/upload`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: form.toString(),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form.toString()
   });
   if (!upRes.ok) {
     const data = await parseJsonSafe(upRes);
@@ -173,11 +156,10 @@ async function saveQueue(env, items) {
 async function enqueueComments(newEntries) {
   const env = getEnv();
   if (!env.cloudName || !env.apiKey || !env.apiSecret) {
-    return { queued: 0, error: "Thiếu biến môi trường Cloudinary." };
+    return { queued: 0, error: 'Thiếu biến môi trường Cloudinary.' };
   }
-  const clean = (Array.isArray(newEntries) ? newEntries : []).filter(
-    (e) => e && e.videoId && e.pageId && String(e.comment || "").trim(),
-  );
+  const clean = (Array.isArray(newEntries) ? newEntries : [])
+    .filter(e => e && e.videoId && e.pageId && String(e.comment || '').trim());
   if (clean.length === 0) return { queued: 0 };
 
   const existing = await loadQueue(env);
@@ -194,7 +176,7 @@ async function enqueueComments(newEntries) {
       commented: false,
       failedPermanent: false,
       attempts: 0,
-      lastError: "",
+      lastError: ''
     });
   }
   await saveQueue(env, existing);
@@ -203,89 +185,99 @@ async function enqueueComments(newEntries) {
 
 function isAuthorized(req, env) {
   if (!env.cronSecret) return true;
-  const qSecret = String(req.query?.secret || "").trim();
-  const authHeader = String(req.headers?.authorization || "").trim();
-  const bearer = authHeader.toLowerCase().startsWith("bearer ")
-    ? authHeader.slice(7).trim()
-    : "";
+  const qSecret = String(req.query?.secret || '').trim();
+  const authHeader = String(req.headers?.authorization || '').trim();
+  const bearer = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
   return qSecret === env.cronSecret || bearer === env.cronSecret;
 }
 
-function readBodyId(req) {
-  if (!req.body) return "";
-  if (typeof req.body === "object") return String(req.body.id || "").trim();
-  if (typeof req.body === "string") {
+function readBodyJson(req) {
+  if (!req.body) return {};
+  if (typeof req.body === 'object') return req.body;
+  if (typeof req.body === 'string') {
     try {
-      const parsed = JSON.parse(req.body);
-      return String(parsed?.id || "").trim();
+      return JSON.parse(req.body) || {};
     } catch {
-      return "";
+      return {};
     }
   }
-  return "";
+  return {};
 }
 
 async function handler(req, res) {
-  res.setHeader("Content-Type", "application/json; charset=utf-8");
-  res.setHeader("Cache-Control", "no-store");
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
 
   const env = getEnv();
   if (!env.cloudName || !env.apiKey || !env.apiSecret) {
-    return res
-      .status(400)
-      .json({ error: "Chưa cấu hình biến môi trường Cloudinary." });
+    return res.status(400).json({ error: 'Chưa cấu hình biến môi trường Cloudinary.' });
   }
   if (!isAuthorized(req, env)) {
-    return res.status(401).json({ error: "Sai hoặc thiếu CRON_SECRET." });
+    return res.status(401).json({ error: 'Sai hoặc thiếu CRON_SECRET.' });
   }
 
-  const action = String(req.query?.action || "").trim();
+  const action = String(req.query?.action || '').trim();
   try {
     const items = await loadQueue(env);
 
     // Xem nhanh hàng đợi (sắp xếp mới nhất / sắp đăng lên trước)
-    if (action === "list") {
+    if (action === 'list') {
       const sorted = [...items].sort((a, b) => {
         const ta = Number(a.scheduledAt || a.createdAt || 0);
         const tb = Number(b.scheduledAt || b.createdAt || 0);
         return tb - ta;
       });
-      const pending = sorted.filter(
-        (i) => !i.commented && !i.failedPermanent,
-      ).length;
-      const done = sorted.filter((i) => i.commented).length;
-      const failed = sorted.filter(
-        (i) => !i.commented && i.failedPermanent,
-      ).length;
-      return res
-        .status(200)
-        .json({ total: sorted.length, pending, done, failed, items: sorted });
+      const pending = sorted.filter(i => !i.commented && !i.failedPermanent).length;
+      const done = sorted.filter(i => i.commented).length;
+      const failed = sorted.filter(i => !i.commented && i.failedPermanent).length;
+      return res.status(200).json({ total: sorted.length, pending, done, failed, items: sorted });
+    }
+
+    // Sửa nội dung bình luận / gắn bổ sung link cho mục chưa đăng xong
+    if (action === 'update') {
+      const body = readBodyJson(req);
+      const targetId = String(req.query?.id || body.id || '').trim();
+      const newComment = String(body.comment ?? '').trim();
+      if (!targetId) {
+        return res.status(400).json({ error: 'Thiếu id mục cần sửa.' });
+      }
+      if (!newComment) {
+        return res.status(400).json({ error: 'Nội dung bình luận không được để trống.' });
+      }
+      const target = items.find(i => String(i.id) === targetId);
+      if (!target) {
+        return res.status(404).json({ error: 'Không tìm thấy mục cần sửa trong hàng đợi.' });
+      }
+      if (target.commented) {
+        return res.status(400).json({ error: 'Không thể sửa mục đã bình luận xong.' });
+      }
+      target.comment = newComment;
+      target.failedPermanent = false;
+      target.attempts = 0;
+      target.lastError = '';
+      target.updatedAt = Math.floor(Date.now() / 1000);
+      await saveQueue(env, items);
+      return res.status(200).json({ ok: true, item: target });
     }
 
     // Xóa / hủy một mục khỏi hàng đợi
-    if (action === "delete") {
-      const targetId = String(req.query?.id || readBodyId(req)).trim();
+    if (action === 'delete') {
+      const body = readBodyJson(req);
+      const targetId = String(req.query?.id || body.id || '').trim();
       if (!targetId) {
-        return res.status(400).json({ error: "Thiếu id mục cần xóa." });
+        return res.status(400).json({ error: 'Thiếu id mục cần xóa.' });
       }
-      const next = items.filter((i) => String(i.id) !== targetId);
+      const next = items.filter(i => String(i.id) !== targetId);
       if (next.length === items.length) {
-        return res
-          .status(404)
-          .json({ error: "Không tìm thấy mục cần xóa trong hàng đợi." });
+        return res.status(404).json({ error: 'Không tìm thấy mục cần xóa trong hàng đợi.' });
       }
       const saved = await saveQueue(env, next);
-      return res
-        .status(200)
-        .json({ ok: true, deletedId: targetId, remaining: saved.length });
+      return res.status(200).json({ ok: true, deletedId: targetId, remaining: saved.length });
     }
 
     const nowSec = Math.floor(Date.now() / 1000);
     const due = items.filter(
-      (item) =>
-        !item.commented &&
-        !item.failedPermanent &&
-        nowSec >= Number(item.scheduledAt) + COMMENT_DELAY_SECONDS,
+      item => !item.commented && !item.failedPermanent && nowSec >= Number(item.scheduledAt) + COMMENT_DELAY_SECONDS
     );
 
     // Chưa có bài nào tới giờ -> kết thúc ngay (0 lượt gọi Facebook API!)
@@ -295,7 +287,7 @@ async function handler(req, res) {
         checked: items.length,
         due: 0,
         posted: 0,
-        message: "Chưa có bài nào tới giờ bình luận (0 lượt gọi FB API).",
+        message: 'Chưa có bài nào tới giờ bình luận (0 lượt gọi FB API).'
       });
     }
 
@@ -311,33 +303,29 @@ async function handler(req, res) {
         item.lastError = `Không tìm thấy token cho Page ID ${item.pageId}`;
         if (item.attempts >= MAX_RETRY_ATTEMPTS) item.failedPermanent = true;
         failed++;
-        details.push({
-          videoId: item.videoId,
-          status: "error",
-          error: item.lastError,
-        });
+        details.push({ videoId: item.videoId, status: 'error', error: item.lastError });
         continue;
       }
 
       const finalMessage = resolveSpintax(item.comment);
       if (!finalMessage) {
         item.failedPermanent = true;
-        item.lastError = "Nội dung bình luận trống sau khi giải mã spintax.";
+        item.lastError = 'Nội dung bình luận trống sau khi giải mã spintax.';
         failed++;
         continue;
       }
 
       const form = new URLSearchParams();
-      form.append("message", finalMessage);
-      form.append("access_token", token);
+      form.append('message', finalMessage);
+      form.append('access_token', token);
 
       const cRes = await fetch(
         `https://graph.facebook.com/${env.fbGraphVersion}/${encodeURIComponent(item.videoId)}/comments`,
         {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: form.toString(),
-        },
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: form.toString()
+        }
       );
       const cData = await parseJsonSafe(cRes);
 
@@ -346,14 +334,9 @@ async function handler(req, res) {
         item.commentId = String(cData.id);
         item.commentText = finalMessage;
         item.commentedAt = nowSec;
-        item.lastError = "";
+        item.lastError = '';
         posted++;
-        details.push({
-          videoId: item.videoId,
-          pageName: item.pageName,
-          status: "posted",
-          commentId: item.commentId,
-        });
+        details.push({ videoId: item.videoId, pageName: item.pageName, status: 'posted', commentId: item.commentId });
       } else {
         item.attempts = (Number(item.attempts) || 0) + 1;
         item.lastError = cData?.error?.message || `HTTP ${cRes.status}`;
@@ -361,13 +344,7 @@ async function handler(req, res) {
           item.failedPermanent = true;
         }
         failed++;
-        details.push({
-          videoId: item.videoId,
-          pageName: item.pageName,
-          status: "error",
-          error: item.lastError,
-          attempts: item.attempts,
-        });
+        details.push({ videoId: item.videoId, pageName: item.pageName, status: 'error', error: item.lastError, attempts: item.attempts });
       }
     }
 
@@ -379,12 +356,10 @@ async function handler(req, res) {
       due: due.length,
       posted,
       failed,
-      details,
+      details
     });
   } catch (err) {
-    return res
-      .status(500)
-      .json({ error: err?.message || "Lỗi máy chủ khi chạy auto-comment." });
+    return res.status(500).json({ error: err?.message || 'Lỗi máy chủ khi chạy auto-comment.' });
   }
 }
 
