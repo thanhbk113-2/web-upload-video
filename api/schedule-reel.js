@@ -210,6 +210,46 @@ async function scheduleOnSinglePage(page, { graphVersion, reelUrl, description, 
   return videoId;
 }
 
+async function waitForFbUploadComplete(graphVersion, videoId, token) {
+  const statusUrl = `https://graph.facebook.com/${graphVersion}/${encodeURIComponent(videoId)}?fields=status&access_token=${encodeURIComponent(token)}`;
+  const MAX_POLLS = 15; // Tối đa ~45s chờ FB tải xong video từ Cloudinary
+  for (let i = 1; i <= MAX_POLLS; i++) {
+    try {
+      const resp = await fetch(statusUrl, { signal: AbortSignal.timeout(10000) });
+      const data = await parseJsonSafe(resp);
+      const upStatus = String(data?.status?.uploading_phase?.status || '').toLowerCase();
+      const procStatus = String(data?.status?.processing_phase?.status || '').toLowerCase();
+      if (upStatus === 'complete' || procStatus === 'complete' || procStatus === 'in_progress') {
+        return true;
+      }
+      if (upStatus === 'error' || procStatus === 'error') {
+        return false;
+      }
+    } catch {
+      // Thử lại ở lần kế tiếp
+    }
+    if (i < MAX_POLLS) await sleep(3000);
+  }
+  return false;
+}
+
+async function deleteVideoFromCloudinary(env, publicId) {
+  if (!publicId || !env.cloudName || !env.apiKey || !env.apiSecret) {
+    return false;
+  }
+  const baseUrl = `https://api.cloudinary.com/v1_1/${encodeURIComponent(env.cloudName)}`;
+  const auth = 'Basic ' + Buffer.from(`${env.apiKey}:${env.apiSecret}`).toString('base64');
+  const resp = await fetch(
+    `${baseUrl}/resources/video/upload?public_ids[]=${encodeURIComponent(publicId)}&invalidate=true`,
+    { method: 'DELETE', headers: { Authorization: auth } }
+  );
+  if (!resp.ok) {
+    const data = await parseJsonSafe(resp);
+    throw new Error(data?.error?.message || `HTTP ${resp.status}`);
+  }
+  return true;
+}
+
 async function persistScheduleToCloudinary(env, { publicId, title, fileName, posted, ratio, fbReelId, scheduledUnixTime, fbPages }) {
   if (!publicId || !env.cloudName || !env.apiKey || !env.apiSecret) {
     return { persisted: false };
@@ -377,31 +417,55 @@ module.exports = async function handler(req, res) {
       });
     }
 
-    // Bước D: Lưu trạng thái lên Cloudinary context để đồng bộ đa thiết bị
+    // Bước D: Nếu chọn "Chỉ đăng FB (tự xóa bản tạm)" và tất cả Page đều OK -> chờ FB nhận file xong rồi mới xóa
     const fbReelIdCombined = succeeded.map(r => r.video_id).join(',');
     const fbPagesCombined = succeeded.map(r => r.pageName).join(', ');
+    const publicId = String(body.publicId || '').trim();
+    const wantsDelete = Boolean(body.deleteFromCloudinaryAfter);
     let persisted = false;
+    let deletedFromCloudinary = false;
     let warning = '';
 
     if (failed.length > 0) {
       warning = `Một số trang bị lỗi: ${failed.map(f => `${f.pageName} (${f.error})`).join('; ')}`;
     }
 
-    try {
-      const p = await persistScheduleToCloudinary(env, {
-        publicId: String(body.publicId || '').trim(),
-        title: String(body.title || description || '').trim(),
-        fileName: String(body.fileName || '').trim(),
-        posted: Boolean(body.posted),
-        ratio: String(body.videoRatio || body.ratio || 'original'),
-        fbReelId: fbReelIdCombined,
-        fbPages: fbPagesCombined,
-        scheduledUnixTime
-      });
-      persisted = p.persisted;
-    } catch (persistErr) {
-      const pWarn = `Đã lên lịch trên Facebook nhưng chưa đồng bộ badge lên Cloudinary: ${persistErr?.message || 'Lỗi không xác định'}`;
-      warning = warning ? `${warning} | ${pWarn}` : pWarn;
+    if (wantsDelete && failed.length === 0 && publicId) {
+      const checks = await Promise.all(
+        succeeded.map(s => {
+          const pObj = targetPages.find(tp => tp.id === s.pageId);
+          return pObj ? waitForFbUploadComplete(env.fbGraphVersion, s.video_id, pObj.token) : Promise.resolve(false);
+        })
+      );
+      if (checks.every(Boolean)) {
+        try {
+          deletedFromCloudinary = await deleteVideoFromCloudinary(env, publicId);
+        } catch (delErr) {
+          warning = `Đã lên lịch FB xong nhưng chưa tự xóa được bản tạm Cloudinary: ${delErr?.message || 'Lỗi không xác định'}`;
+        }
+      } else {
+        warning = 'Đã lên lịch FB thành công, nhưng Facebook vẫn đang tải video về nên mình giữ tạm bản Cloudinary cho an toàn (bạn có thể xóa sau).';
+      }
+    }
+
+    // Chỉ lưu context badge lên Cloudinary khi file KHÔNG bị xóa
+    if (!deletedFromCloudinary) {
+      try {
+        const p = await persistScheduleToCloudinary(env, {
+          publicId,
+          title: String(body.title || description || '').trim(),
+          fileName: String(body.fileName || '').trim(),
+          posted: Boolean(body.posted),
+          ratio: String(body.videoRatio || body.ratio || 'original'),
+          fbReelId: fbReelIdCombined,
+          fbPages: fbPagesCombined,
+          scheduledUnixTime
+        });
+        persisted = p.persisted;
+      } catch (persistErr) {
+        const pWarn = `Đã lên lịch trên Facebook nhưng chưa đồng bộ badge lên Cloudinary: ${persistErr?.message || 'Lỗi không xác định'}`;
+        warning = warning ? `${warning} | ${pWarn}` : pWarn;
+      }
     }
 
     return res.status(200).json({
@@ -413,6 +477,7 @@ module.exports = async function handler(req, res) {
       scheduledUnixTime,
       reelUrl,
       persisted,
+      deletedFromCloudinary,
       ...(warning ? { warning } : {})
     });
   } catch (err) {

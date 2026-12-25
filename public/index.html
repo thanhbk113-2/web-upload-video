@@ -1455,7 +1455,7 @@
             const uploadedFileName = selectedFile ? selectedFile.name : '';
 
             if (schedCheck.enabled && window.CloudVideoFbScheduler && upJson.secure_url) {
-              setUploadingUI(true, 100, '2/2 Đang chuẩn bị video & lên lịch Facebook Reels...');
+              setUploadingUI(true, 100, schedCheck.deleteFromCloudinaryAfter ? '2/2 Đang gửi FB & chờ nhận xong để tự xóa bản tạm...' : '2/2 Đang chuẩn bị video & lên lịch Facebook Reels...');
               try {
                 const fbRes = await window.CloudVideoFbScheduler.scheduleAfterUpload({
                   publicId: upJson.public_id || '',
@@ -1465,13 +1465,15 @@
                   fileName: uploadedFileName,
                   pageIds: schedCheck.pageIds,
                   scheduledUnixTime: schedCheck.scheduledUnixTime,
-                  ratio: schedCheck.ratio
+                  ratio: schedCheck.ratio,
+                  deleteFromCloudinaryAfter: schedCheck.deleteFromCloudinaryAfter
                 });
                 setUploadingUI(false);
                 clearSelectedFile();
                 activeTab = 'saved';
                 const pageSuffix = fbRes.fbPages ? ` (${fbRes.fbPages})` : '';
-                showToast(fbRes.warning || `Đã tải lên & hẹn lịch Facebook Reels${pageSuffix} lúc ${window.CloudVideoFbScheduler.formatFullVn(fbRes.scheduledUnixTime)}!`, fbRes.warning ? 'error' : 'success');
+                const delSuffix = fbRes.deletedFromCloudinary ? ' — đã tự xóa bản tạm Cloudinary!' : '';
+                showToast(fbRes.warning || `Đã lên lịch Facebook Reels${pageSuffix} lúc ${window.CloudVideoFbScheduler.formatFullVn(fbRes.scheduledUnixTime)}${delSuffix}`, fbRes.warning ? 'error' : 'success');
                 await initAndSync();
               } catch (fbErr) {
                 // Không bắt upload lại video nếu chỉ lỗi bước Facebook
@@ -2013,6 +2015,6 @@
       });
     })();
   </script>
-  <script src="/fb-scheduler.js?v=3" defer></script>
+  <script src="/fb-scheduler.js?v=4" defer></script>
 </body>
 </html>

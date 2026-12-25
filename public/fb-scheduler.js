@@ -511,10 +511,11 @@
     const btn = document.getElementById('saveToCloudBtn');
     if (!btn) return;
     const span = btn.querySelector('span');
+    const delOnly = Boolean(uploadCardEl && uploadCardEl.querySelector('#upFbDeleteAfter')?.checked);
     if (uploadEnabled) {
       btn.classList.remove('bg-blue-600', 'hover:bg-blue-700');
       btn.classList.add('bg-indigo-600', 'hover:bg-indigo-700');
-      if (span) span.textContent = 'Tải lên & Lên lịch Facebook Reels';
+      if (span) span.textContent = delOnly ? 'Lên lịch FB (không lưu kho Cloudinary)' : 'Tải lên & Lên lịch Facebook Reels';
     } else {
       btn.classList.remove('bg-indigo-600', 'hover:bg-indigo-700');
       btn.classList.add('bg-blue-600', 'hover:bg-blue-700');
@@ -624,6 +625,13 @@
           <p id="upFbRatioAutoNote" class="hidden text-[11px] text-indigo-700 mt-1"></p>
         </div>
 
+        <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 cursor-pointer select-none">
+          <input id="upFbDeleteAfter" type="checkbox" class="mt-0.5 accent-amber-600" />
+          <span class="text-xs text-amber-900 leading-snug">
+            <strong>Chỉ đăng FB</strong> — tự xóa bản tạm trên Cloudinary sau khi Facebook nhận xong video (không chiếm dung lượng kho Đã lưu).
+          </span>
+        </label>
+
         <div id="upFbTimeHint" class="text-xs rounded-xl px-3 py-2 bg-white border border-slate-200 text-slate-600"></div>
       </div>
     `;
@@ -668,6 +676,7 @@
 
     card.querySelector('#upFbDate').addEventListener('input', () => updateUploadTimeHint(''));
     card.querySelector('#upFbTime').addEventListener('input', () => updateUploadTimeHint(''));
+    card.querySelector('#upFbDeleteAfter').addEventListener('change', syncUploadButtonState);
 
     // Tự động nhận diện video dọc/ngang ngay khi chọn file preview
     const previewVideo = document.getElementById('uploadPreviewVideo');
@@ -709,12 +718,13 @@
 
     const ratioInput = uploadCardEl.querySelector('input[name="upFbRatio"]:checked');
     const ratio = ratioInput ? ratioInput.value : '9:16';
+    const deleteFromCloudinaryAfter = Boolean(uploadCardEl.querySelector('#upFbDeleteAfter')?.checked);
 
     saveFolderPagePref(folderId || uploadGetFolderId() || 'chung', pageIds);
-    return { ok: true, enabled: true, pageIds, scheduledUnixTime: unix, ratio };
+    return { ok: true, enabled: true, pageIds, scheduledUnixTime: unix, ratio, deleteFromCloudinaryAfter };
   }
 
-  async function scheduleAfterUpload({ publicId, cloudinaryUrl, description, title, fileName, pageIds, scheduledUnixTime, ratio }) {
+  async function scheduleAfterUpload({ publicId, cloudinaryUrl, description, title, fileName, pageIds, scheduledUnixTime, ratio, deleteFromCloudinaryAfter }) {
     const res = await fetch('/api/schedule-reel', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -725,6 +735,7 @@
         description,
         scheduledUnixTime,
         ratio,
+        deleteFromCloudinaryAfter: Boolean(deleteFromCloudinaryAfter),
         title,
         fileName,
         posted: false
