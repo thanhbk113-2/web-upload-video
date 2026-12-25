@@ -146,16 +146,6 @@
             </span>
             <span id="allVideosCount" class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">0</span>
           </button>
-          <button
-            id="scheduledVideosNavBtn"
-            class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition"
-          >
-            <span class="flex items-center gap-2.5">
-              <i data-lucide="calendar-clock" class="w-4 h-4"></i>
-              <span>Đã lên lịch</span>
-            </span>
-            <span id="scheduledVideosCount" class="text-xs px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">0</span>
-          </button>
         </div>
       </div>
 
@@ -849,9 +839,6 @@
         const list = document.getElementById('folderList');
         document.getElementById('totalFoldersCount').textContent = folders.length;
         document.getElementById('allVideosCount').textContent = videos.length;
-        const isSchedSidebar = v => Boolean(v && Number(v.scheduledAt) > 0 && !v.posted);
-        const schedCountEl = document.getElementById('scheduledVideosCount');
-        if (schedCountEl) schedCountEl.textContent = videos.filter(isSchedSidebar).length;
         const totalBytes = videos.reduce((sum, v) => sum + (Number(v.sizeBytes) || 0), 0);
         document.getElementById('sidebarTotalSize').textContent = formatBytes(totalBytes);
 
@@ -901,12 +888,6 @@
         document.getElementById('allVideosNavBtn').className = `w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition ${
           activeScope === 'all' ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-100'
         }`;
-        const schedNavBtn = document.getElementById('scheduledVideosNavBtn');
-        if (schedNavBtn) {
-          schedNavBtn.className = `w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition ${
-            activeScope === 'scheduled' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'
-          }`;
-        }
 
         list.querySelectorAll('.folder-nav-btn').forEach(btn => {
           btn.addEventListener('click', () => {
@@ -951,17 +932,6 @@
           upBtn.classList.add('hidden'); upBtn.classList.remove('flex');
           tabBar.classList.add('hidden');
           activeTab = 'saved';
-        } else if (activeScope === 'scheduled') {
-          const schedVideos = videos.filter(v => Number(v.scheduledAt) > 0 && !v.posted);
-          nameEl.textContent = 'Đã lên lịch';
-          badgeEl.textContent = `${schedVideos.length} video`;
-          pathEl.textContent = 'Video đang hẹn giờ đăng Facebook Reels (chưa đăng)';
-          iconEl.setAttribute('data-lucide', 'calendar-clock');
-          renameBtn.classList.add('hidden'); renameBtn.classList.remove('flex');
-          delBtn.classList.add('hidden'); delBtn.classList.remove('flex');
-          upBtn.classList.add('hidden'); upBtn.classList.remove('flex');
-          tabBar.classList.add('hidden');
-          activeTab = 'saved';
         } else {
           const folder = folders.find(f => f.id === activeScope);
           if (!folder) { activeScope = 'all'; return renderHeaderAndTabs(); }
@@ -991,8 +961,8 @@
       }
 
       function renderViews() {
-        document.getElementById('uploadView').classList.toggle('hidden', !(activeTab === 'upload' && activeScope !== 'all' && activeScope !== 'scheduled'));
-        document.getElementById('savedView').classList.toggle('hidden', activeTab === 'upload' && activeScope !== 'all' && activeScope !== 'scheduled');
+        document.getElementById('uploadView').classList.toggle('hidden', !(activeTab === 'upload' && activeScope !== 'all'));
+        document.getElementById('savedView').classList.toggle('hidden', activeTab === 'upload' && activeScope !== 'all');
       }
 
       function renderHashtagControls() {
@@ -1037,9 +1007,7 @@
         const loading = document.getElementById('loadingState');
 
         const isSchedItem = v => Boolean(v && Number(v.scheduledAt) > 0 && !v.posted);
-        const scopeVideos = activeScope === 'scheduled'
-          ? videos.filter(isSchedItem).sort((a, b) => Number(a.scheduledAt) - Number(b.scheduledAt))
-          : videos.filter(v => activeScope === 'all' || v.folderId === activeScope);
+        const scopeVideos = videos.filter(v => activeScope === 'all' || v.folderId === activeScope);
 
         const postedCount = scopeVideos.filter(v => v.posted).length;
         const scheduledCount = scopeVideos.filter(isSchedItem).length;
@@ -1579,10 +1547,9 @@
       document.getElementById('sidebarBackdrop').addEventListener('click', closeMobileSidebar);
       document.getElementById('syncBtn').addEventListener('click', initAndSync);
       document.getElementById('allVideosNavBtn').addEventListener('click', () => { activeScope = 'all'; activePlayingVideoId = null; closeMobileSidebar(); renderAll(); });
-      document.getElementById('scheduledVideosNavBtn').addEventListener('click', () => { activeScope = 'scheduled'; activePlayingVideoId = null; closeMobileSidebar(); renderAll(); });
       document.getElementById('tabUploadBtn').addEventListener('click', () => { activeTab = 'upload'; activePlayingVideoId = null; renderAll(); });
       document.getElementById('headerMobileUploadBtn').addEventListener('click', () => {
-        if (activeScope === 'all' || activeScope === 'scheduled') {
+        if (activeScope === 'all') {
           if (folders.length) activeScope = folders[0].id;
           else return openModal('createFolderModal');
         }
@@ -1610,7 +1577,7 @@
       document.getElementById('tabSavedBtn').addEventListener('click', () => { activeTab = 'saved'; renderAll(); });
       document.getElementById('quickSwitchUploadBtn').addEventListener('click', () => { activeTab = 'upload'; activePlayingVideoId = null; renderAll(); });
       document.getElementById('emptyUploadBtn').addEventListener('click', () => {
-        if (activeScope === 'all' || activeScope === 'scheduled') {
+        if (activeScope === 'all') {
           if (folders.length) { activeScope = folders[0].id; activeTab = 'upload'; renderAll(); }
           else openModal('createFolderModal');
         } else { activeTab = 'upload'; renderAll(); }
@@ -1779,7 +1746,7 @@
       }
 
       document.getElementById('deleteFolderBtn').addEventListener('click', () => {
-        if (activeScope !== 'all' && activeScope !== 'scheduled') promptDeleteFolder(activeScope);
+        if (activeScope !== 'all') promptDeleteFolder(activeScope);
       });
 
       // Edit Title (sync directly to Cloudinary context)
