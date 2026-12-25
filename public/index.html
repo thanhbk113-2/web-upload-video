@@ -1039,9 +1039,14 @@
         }
         empty.classList.add('hidden');
 
+        if (activeTab !== 'saved') {
+          activePlayingVideoId = null;
+          grid.querySelectorAll('video').forEach(vid => { try { vid.pause(); } catch {} });
+        }
+
         grid.innerHTML = filtered.map(v => {
           const folder = folders.find(f => f.id === v.folderId);
-          const isPlaying = activePlayingVideoId === v.id;
+          const isPlaying = activeTab === 'saved' && activePlayingVideoId === v.id;
           const isCopied = copiedVideoId === v.id;
 
           const vRatio = (v.ratio === '1:1' || v.ratio === '9:16') ? v.ratio : 'original';
@@ -1520,13 +1525,14 @@
       document.getElementById('sidebarBackdrop').addEventListener('click', closeMobileSidebar);
       document.getElementById('syncBtn').addEventListener('click', initAndSync);
       document.getElementById('allVideosNavBtn').addEventListener('click', () => { activeScope = 'all'; activePlayingVideoId = null; closeMobileSidebar(); renderAll(); });
-      document.getElementById('tabUploadBtn').addEventListener('click', () => { activeTab = 'upload'; renderAll(); });
+      document.getElementById('tabUploadBtn').addEventListener('click', () => { activeTab = 'upload'; activePlayingVideoId = null; renderAll(); });
       document.getElementById('headerMobileUploadBtn').addEventListener('click', () => {
         if (activeScope === 'all') {
           if (folders.length) activeScope = folders[0].id;
           else return openModal('createFolderModal');
         }
         activeTab = 'upload';
+        activePlayingVideoId = null;
         renderAll();
       });
       document.querySelectorAll('.posted-filter-btn').forEach(btn => {
@@ -1547,7 +1553,7 @@
         });
       });
       document.getElementById('tabSavedBtn').addEventListener('click', () => { activeTab = 'saved'; renderAll(); });
-      document.getElementById('quickSwitchUploadBtn').addEventListener('click', () => { activeTab = 'upload'; renderAll(); });
+      document.getElementById('quickSwitchUploadBtn').addEventListener('click', () => { activeTab = 'upload'; activePlayingVideoId = null; renderAll(); });
       document.getElementById('emptyUploadBtn').addEventListener('click', () => {
         if (activeScope === 'all') {
           if (folders.length) { activeScope = folders[0].id; activeTab = 'upload'; renderAll(); }
