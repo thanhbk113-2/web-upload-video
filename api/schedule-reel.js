@@ -532,13 +532,24 @@ module.exports = async function handler(req, res) {
     let commentQueued = 0;
     if (firstComment) {
       try {
+        const rawFileName = String(body.fileName || '').trim();
+        const rawTitle = String(body.title || description || '').trim();
+        let thumbUrl = '';
+        if (cloudinaryUrl.includes('/video/upload/')) {
+          thumbUrl = cloudinaryUrl
+            .replace('/video/upload/', '/video/upload/c_fill,w_120,h_120,q_auto,f_auto,so_1/')
+            .replace(/\.(mp4|mov|webm|m4v|avi)(\?.*)?$/i, '.jpg');
+        }
         const qRes = await enqueueComments(
           succeeded.map(s => ({
             videoId: s.video_id,
             pageId: s.pageId,
             pageName: s.pageName,
             scheduledAt: scheduledUnixTime,
-            comment: firstComment
+            comment: firstComment,
+            fileName: rawFileName,
+            videoTitle: rawTitle,
+            thumbUrl
           }))
         );
         commentQueued = qRes.queued || 0;

@@ -172,9 +172,13 @@ async function enqueueComments(newEntries) {
       pageName: String(e.pageName || e.pageId),
       scheduledAt: Math.floor(Number(e.scheduledAt) || nowSec),
       comment: String(e.comment).trim(),
+      fileName: String(e.fileName || '').trim(),
+      videoTitle: String(e.videoTitle || '').trim().slice(0, 180),
+      thumbUrl: String(e.thumbUrl || '').trim(),
       createdAt: nowSec,
       commented: false,
       failedPermanent: false,
+      cancelledDeleted: false,
       attempts: 0,
       lastError: ''
     });
@@ -253,6 +257,7 @@ async function handler(req, res) {
       }
       target.comment = newComment;
       target.failedPermanent = false;
+      target.cancelledDeleted = false;
       target.attempts = 0;
       target.lastError = '';
       target.updatedAt = Math.floor(Date.now() / 1000);
@@ -338,13 +343,27 @@ async function handler(req, res) {
         posted++;
         details.push({ videoId: item.videoId, pageName: item.pageName, status: 'posted', commentId: item.commentId });
       } else {
+        const fbErrCode = Number(cData?.error?.code || 0);
+        const fbErrMsg = String(cData?.error?.message || `HTTP ${cRes.status}`);
+        const isDeletedVideo =
+          (fbErrCode === 100 || fbErrCode === 803 || fbErrCode === 210) &&
+          /does not exist|deleted|unsupported post request|cannot be loaded|object with id/i.test(fbErrMsg) &&
+          !/missing permissions/i.test(fbErrMsg);
+
         item.attempts = (Number(item.attempts) || 0) + 1;
-        item.lastError = cData?.error?.message || `HTTP ${cRes.status}`;
-        if (item.attempts >= MAX_RETRY_ATTEMPTS) {
+        if (isDeletedVideo) {
           item.failedPermanent = true;
+          item.cancelledDeleted = true;
+          item.lastError = 'Video đã bị xóa hoặc không còn tồn tại trên Facebook.';
+          details.push({ videoId: item.videoId, pageName: item.pageName, status: 'deleted_skipped', error: item.lastError });
+        } else {
+          item.lastError = fbErrMsg;
+          if (item.attempts >= MAX_RETRY_ATTEMPTS) {
+            item.failedPermanent = true;
+          }
+          details.push({ videoId: item.videoId, pageName: item.pageName, status: 'error', error: item.lastError, attempts: item.attempts });
         }
         failed++;
-        details.push({ videoId: item.videoId, pageName: item.pageName, status: 'error', error: item.lastError, attempts: item.attempts });
       }
     }
 
