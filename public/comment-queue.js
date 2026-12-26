@@ -535,7 +535,7 @@
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.id = 'openCommentQueueBtn';
-    btn.className = 'relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-indigo-50 hover:border-indigo-300 text-slate-700 hover:text-indigo-700 text-xs sm:text-sm font-medium transition shrink-0';
+    btn.className = 'relative inline-flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-xl border border-slate-200 bg-white hover:bg-indigo-50 hover:border-indigo-300 text-slate-700 hover:text-indigo-700 text-xs sm:text-sm font-medium transition shrink-0';
     btn.title = 'Theo dõi hàng đợi Auto-Comment Facebook Reels';
     btn.innerHTML = `
       <svg class="w-4 h-4 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

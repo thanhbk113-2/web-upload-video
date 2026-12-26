@@ -47,25 +47,25 @@
 <body class="min-h-screen flex flex-col">
 
   <!-- Top Header -->
-  <header class="sticky top-0 z-30 bg-white border-b border-slate-200/80 px-4 lg:px-6 h-16 flex items-center justify-between gap-3">
-    <div class="flex items-center gap-3 min-w-0">
-      <button id="mobileMenuBtn" class="lg:hidden p-2 -ml-2 rounded-lg text-slate-600 hover:bg-slate-100" aria-label="Mở menu thư mục">
+  <header class="sticky top-0 z-30 bg-white border-b border-slate-200/80 px-3 py-2.5 sm:px-4 md:py-0 md:h-16 lg:px-6 flex flex-wrap md:flex-nowrap items-center justify-between gap-x-2 gap-y-2 md:gap-3">
+    <div class="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
+      <button id="mobileMenuBtn" class="lg:hidden p-2 -ml-1 rounded-lg text-slate-600 hover:bg-slate-100 shrink-0" aria-label="Mở menu thư mục">
         <i data-lucide="menu" class="w-5 h-5"></i>
       </button>
-      <div class="flex items-center gap-2.5 shrink-0">
+      <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
         <div class="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm overflow-hidden shrink-0">
           <img src="/icon.png" alt="CloudVideo" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" />
           <i data-lucide="cloud-upload" class="w-5 h-5 hidden"></i>
         </div>
-        <div class="leading-tight">
+        <div class="leading-tight hidden sm:block">
           <div class="font-bold text-slate-900 text-sm sm:text-base tracking-tight">CloudVideo Sync</div>
           <div class="text-[11px] text-slate-500 hidden sm:block">Tự đồng bộ Điện thoại & Máy tính</div>
         </div>
       </div>
     </div>
 
-    <!-- Search -->
-    <div class="flex-1 max-w-md mx-2">
+    <!-- Search: full-width 2nd row on mobile, centered on desktop -->
+    <div class="order-last w-full md:order-none md:flex-1 md:max-w-md md:mx-2">
       <div class="relative">
         <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
         <input
@@ -81,10 +81,10 @@
     </div>
 
     <!-- Right Actions -->
-    <div class="flex items-center gap-2 shrink-0">
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
       <button
         id="headerMobileUploadBtn"
-        class="sm:hidden flex items-center justify-center p-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition"
+        class="sm:hidden flex items-center justify-center p-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition shrink-0"
         title="Tải video lên"
         aria-label="Tải video lên"
       >
@@ -92,7 +92,7 @@
       </button>
       <button
         id="syncBtn"
-        class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition"
+        class="flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-xl text-xs sm:text-sm font-medium bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition shrink-0"
         title="Đồng bộ lại thư mục & video từ Cloudinary"
       >
         <i id="syncIcon" data-lucide="refresh-cw" class="w-4 h-4"></i>
@@ -100,7 +100,8 @@
       </button>
       <div
         id="statusPill"
-        class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-slate-200 bg-slate-50 text-slate-600"
+        class="flex items-center gap-1.5 p-2 sm:px-2.5 sm:py-2 rounded-xl text-xs font-medium border border-slate-200 bg-slate-50 text-slate-600 shrink-0"
+        title="Trạng thái kết nối Cloudinary"
       >
         <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
         <span id="statusText" class="hidden md:inline">Đang kiểm tra...</span>
@@ -162,7 +163,7 @@
     </aside>
 
     <!-- Main Content -->
-    <main class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
+    <main class="flex-1 min-w-0 p-4 pb-24 sm:p-6 sm:pb-8 lg:p-8">
 
       <!-- Setup Warning Banner -->
       <div id="envWarningBanner" class="hidden mb-5 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm space-y-2">
@@ -567,7 +568,7 @@
   <button
     id="notesFabBtn"
     type="button"
-    class="fixed bottom-5 right-4 sm:right-5 z-40 w-13 h-13 rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-lg flex items-center justify-center transition transform hover:scale-105 active:scale-95"
+    class="fixed bottom-3.5 right-3.5 sm:bottom-5 sm:right-5 z-40 w-11 h-11 sm:w-13 sm:h-13 rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-lg flex items-center justify-center transition transform hover:scale-105 active:scale-95"
     style="width: 3.25rem; height: 3.25rem;"
     title="Văn bản / link lưu sẵn (Copy nhanh)"
     aria-label="Mở ghi chú lưu sẵn"
@@ -2068,7 +2069,7 @@
     })();
   </script>
   <script src="/fb-scheduler.js?v=13" defer></script>
-  <script src="/comment-queue.js?v=2" defer></script>
-  <script src="/cta-studio.js?v=3" defer></script>
+  <script src="/comment-queue.js?v=3" defer></script>
+  <script src="/cta-studio.js?v=5" defer></script>
 </body>
 </html>

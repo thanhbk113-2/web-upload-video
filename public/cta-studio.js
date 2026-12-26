@@ -109,14 +109,21 @@
 
   function updatePreview(state) {
     if (!modalEl) return;
+    const frame = modalEl.querySelector('#ctaPrevFrame');
     const bar = modalEl.querySelector('#ctaPrevBar');
     const hand = modalEl.querySelector('#ctaPrevHand');
-    const scale = 270 / 1080; // khung preview rộng 270px (9:16 -> cao 480px)
+    const frameW = (frame && frame.clientWidth) ? frame.clientWidth : 270;
+    const scale = frameW / 1080; // tự co giãn theo kích thước khung thực tế (mobile 180px / desktop 270px)
 
     if (bar) {
-      bar.textContent = state.text || DEFAULT_TEXT;
+      const txt = state.text || DEFAULT_TEXT;
+      bar.textContent = txt;
       bar.style.backgroundColor = `#${state.bgColor}`;
       bar.style.top = `calc(50% + ${(state.posY * scale).toFixed(1)}px)`;
+      bar.style.maxWidth = `${Math.round(frameW * 0.80)}px`;
+      // Mô phỏng Cloudinary c_fit,w_860: câu dài tự thu nhỏ chữ để hiện đủ, không cắt "..."
+      const baseFont = txt.length > 52 ? 26 : (txt.length > 38 ? 29 : 32);
+      bar.style.fontSize = `${Math.max(6.2, baseFont * scale).toFixed(1)}px`;
       bar.classList.toggle('opacity-30', !state.enabled);
     }
 
@@ -175,9 +182,9 @@
         </div>
 
         <div class="p-4 sm:p-5 overflow-y-auto grid grid-cols-1 md:grid-cols-[270px_1fr] gap-5 items-start">
-          <!-- Left: 9:16 Safe-Zone Live Preview -->
-          <div class="flex flex-col items-center gap-2">
-            <div class="relative rounded-2xl overflow-hidden shadow-lg border border-slate-300 bg-gradient-to-b from-slate-800 via-slate-700 to-slate-900 select-none" style="width:270px;height:480px;">
+          <!-- Left: 9:16 Safe-Zone Live Preview (sticky & compact on mobile) -->
+          <div class="flex flex-col items-center gap-2 md:static sticky -top-4 z-10 bg-white/95 md:bg-transparent backdrop-blur-xs pt-1 pb-2 md:p-0 border-b border-slate-100 md:border-b-0 -mx-4 px-4 md:mx-0 md:px-0">
+            <div id="ctaPrevFrame" class="relative rounded-2xl overflow-hidden shadow-lg border border-slate-300 bg-gradient-to-b from-slate-800 via-slate-700 to-slate-900 select-none w-[168px] h-[299px] md:w-[270px] md:h-[480px]">
               <!-- Real video blurred background (matches Cloudinary b_blurred:1800:-20) -->
               <img id="ctaPrevBgImg" src="" alt="" class="hidden absolute inset-0 w-full h-full object-cover blur-md brightness-75 scale-125 pointer-events-none" />
 
@@ -211,8 +218,8 @@
               <!-- Live CTA pill -->
               <div
                 id="ctaPrevBar"
-                class="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 max-w-[220px] px-2.5 py-1 rounded-md text-white font-bold text-[9px] text-center shadow-md leading-snug whitespace-nowrap overflow-hidden text-ellipsis transition-opacity"
-                style="background:#ea580c;top:calc(50% + 78.8px);"
+                class="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 px-2 py-1 rounded-md text-white font-bold text-center shadow-md leading-tight break-words transition-opacity"
+                style="background:#ea580c;top:calc(50% + 78.8px);font-size:8px;max-width:80%;"
               ></div>
 
               <!-- Live Animated Hand GIF -->
@@ -507,6 +514,7 @@
     wrap.querySelector('#ctaPrevClearVideo').addEventListener('click', () => applyPreviewVideo(null));
 
     wrap._applyPreviewVideo = applyPreviewVideo;
+    wrap._refreshPreview = () => updatePreview(draft);
     wrap._reloadDraft = () => {
       draft = loadSettings();
       syncInputsFromDraft();
@@ -529,6 +537,9 @@
       }
     }
     modalEl.classList.remove('hidden');
+    requestAnimationFrame(() => {
+      if (typeof modalEl._refreshPreview === 'function') modalEl._refreshPreview();
+    });
   }
 
   function close() {
@@ -546,7 +557,7 @@
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.id = 'openCtaStudioBtn';
-    btn.className = 'relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-orange-50 hover:border-orange-300 text-slate-700 hover:text-orange-700 text-xs sm:text-sm font-medium transition shrink-0';
+    btn.className = 'relative inline-flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-xl border border-slate-200 bg-white hover:bg-orange-50 hover:border-orange-300 text-slate-700 hover:text-orange-700 text-xs sm:text-sm font-medium transition shrink-0';
     btn.title = 'Tự chỉnh Banner CTA & Ngón tay click động';
     btn.innerHTML = `
       <svg class="w-4 h-4 text-orange-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
