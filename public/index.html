@@ -1112,7 +1112,7 @@
 
           return `
             <article class="flex flex-col gap-2.5">
-              <div class="video-card-box rounded-2xl p-3 card-shadow">
+              <div class="video-card-box rounded-2xl p-3 card-shadow" data-video-id="${escapeHtml(v.id)}" data-video-url="${escapeHtml(v.url || '')}" data-video-thumb="${escapeHtml(previewThumbUrl || '')}" data-video-name="${escapeHtml(v.fileName || '')}">
                 <div class="relative aspect-video w-full rounded-xl overflow-hidden bg-[#18212f]">
                   ${activeScope === 'all' && folder ? `<span class="absolute top-2.5 left-2.5 z-10 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-900/75 text-white">${escapeHtml(getFolderDisplayName(folder))}</span>` : ''}
                   ${ratioPillHtml}
@@ -2067,7 +2067,8 @@
       });
     })();
   </script>
-  <script src="/fb-scheduler.js?v=10" defer></script>
+  <script src="/fb-scheduler.js?v=13" defer></script>
   <script src="/comment-queue.js?v=2" defer></script>
+  <script src="/cta-studio.js?v=3" defer></script>
 </body>
 </html>

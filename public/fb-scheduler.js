@@ -15,6 +15,182 @@
   const FOLDER_TEMPLATE_PREF_KEY = 'cloudvideo_fb_spintax_by_folder_v1';
   const LINK_PREF_KEY = 'cloudvideo_fb_link_v1';
   const FOLDER_LINK_PREF_KEY = 'cloudvideo_fb_link_by_folder_v1';
+  const CTA_PREF_KEY = 'cloudvideo_fb_cta_settings_v1';
+  const DEFAULT_CTA_TEXT = 'Đừng vội lướt qua! Xem link dưới bình luận nha!';
+  const DEFAULT_CTA_HAND_ID = '1798231067826_uhwfv7';
+  const CTA_POS_PRESETS = {
+    edge: { label: 'Sát mép video (khuyên dùng)', posY: 315, handX: 165, handOffsetY: 60 },
+    low: { label: 'Thấp hơn 1 chút', posY: 380, handX: 165, handOffsetY: 60 },
+    mid: { label: 'Lên cao nhẹ', posY: 255, handX: 165, handOffsetY: 60 }
+  };
+  function readCtaPrefs() {
+    try {
+      const p = JSON.parse(localStorage.getItem(CTA_PREF_KEY) || '{}');
+      const preset = CTA_POS_PRESETS[p.preset] ? p.preset : (p.preset === 'custom' ? 'custom' : 'edge');
+      const base = CTA_POS_PRESETS[preset] || CTA_POS_PRESETS.edge;
+      const posY = Number.isFinite(Number(p.posY)) ? Math.round(Number(p.posY)) : base.posY;
+      const handX = Number.isFinite(Number(p.handX)) ? Math.round(Number(p.handX)) : base.handX;
+      const handOffsetY = Number.isFinite(Number(p.handOffsetY))
+        ? Math.round(Number(p.handOffsetY))
+        : (Number.isFinite(Number(p.handY)) ? Math.round(Number(p.handY)) - posY : base.handOffsetY);
+      const handWidth = Number.isFinite(Number(p.handWidth)) ? Math.round(Number(p.handWidth)) : 105;
+      const handAngle = Number.isFinite(Number(p.handAngle)) ? Math.max(-180, Math.min(180, Math.round(Number(p.handAngle)))) : 0;
+      const handFlipX = Boolean(p.handFlipX);
+      const handPublicId = String(p.handPublicId || DEFAULT_CTA_HAND_ID).trim() || DEFAULT_CTA_HAND_ID;
+      return {
+        enabled: Boolean(p.enabled),
+        text: typeof p.text === 'string' && p.text.trim() ? p.text : DEFAULT_CTA_TEXT,
+        bgColor: /^[0-9a-f]{6}$/i.test(String(p.bgColor || '').replace(/^#/, '')) ? String(p.bgColor).replace(/^#/, '').toLowerCase() : 'ea580c',
+        showHand: p.showHand !== false,
+        preset,
+        posY,
+        handX,
+        handOffsetY,
+        handY: posY + handOffsetY,
+        handWidth,
+        handAngle,
+        handFlipX,
+        handPublicId
+      };
+    } catch {
+      return {
+        enabled: false,
+        text: DEFAULT_CTA_TEXT,
+        bgColor: 'ea580c',
+        showHand: true,
+        preset: 'edge',
+        posY: 315,
+        handX: 165,
+        handOffsetY: 60,
+        handY: 375,
+        handWidth: 105,
+        handAngle: 0,
+        handFlipX: false,
+        handPublicId: DEFAULT_CTA_HAND_ID
+      };
+    }
+  }
+  function saveCtaPrefs(obj) {
+    try { localStorage.setItem(CTA_PREF_KEY, JSON.stringify(obj)); } catch {}
+  }
+  function buildCtaBlockHtml(prefix) {
+    const p = readCtaPrefs();
+    return `
+      <div class="rounded-xl bg-orange-50/50 border border-orange-200/80 p-3 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <label for="${prefix}CtaToggle" class="flex items-center gap-2 cursor-pointer select-none">
+            <input id="${prefix}CtaToggle" type="checkbox" ${p.enabled ? 'checked' : ''} class="accent-orange-600 w-4 h-4" />
+            <span class="text-xs font-semibold text-slate-800">Gắn banner kêu gọi + ngón tay click động</span>
+          </label>
+          <button type="button" id="${prefix}CtaOpenStudio" class="text-[10px] font-semibold text-orange-700 bg-orange-100 hover:bg-orange-200 px-2 py-0.5 rounded-full transition cursor-pointer shrink-0">Tự chỉnh vị trí</button>
+        </div>
+        <div id="${prefix}CtaBody" class="${p.enabled ? '' : 'hidden'} space-y-2 pt-1.5 border-t border-orange-200/60">
+          <input
+            type="text"
+            id="${prefix}CtaText"
+            value="${escapeHtml(p.text)}"
+            class="w-full rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-200 focus:border-orange-400"
+            placeholder="Nhập câu kêu gọi click..."
+          />
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] text-slate-500">Màu:</span>
+              ${[['ea580c','Cam'],['dc2626','Đỏ'],['7c3aed','Tím'],['0f172a','Đen']].map(([hex, lbl]) => `
+                <button type="button" data-cta-color="${hex}" class="${prefix}-cta-color w-5 h-5 rounded-full border-2 ${p.bgColor === hex ? 'border-slate-900 scale-110' : 'border-white'} shadow-xs transition" style="background:#${hex}" title="${lbl}"></button>
+              `).join('')}
+            </div>
+            <select id="${prefix}CtaPreset" class="rounded-lg border border-orange-200 bg-white px-2 py-1 text-[11px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-200">
+              ${Object.entries(CTA_POS_PRESETS).map(([k, v]) => `<option value="${k}" ${p.preset === k ? 'selected' : ''}>${v.label}</option>`).join('')}
+              ${p.preset === 'custom' ? '<option value="custom" selected>Tùy chỉnh (Banner CTA)</option>' : ''}
+            </select>
+          </div>
+          <label class="inline-flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer select-none">
+            <input type="checkbox" id="${prefix}CtaShowHand" ${p.showHand ? 'checked' : ''} class="accent-orange-600" />
+            <span>Hiện ngón tay click động bên dưới thanh cam</span>
+          </label>
+        </div>
+      </div>
+    `;
+  }
+  function bindCtaBlock(root, prefix) {
+    const toggle = root.querySelector(`#${prefix}CtaToggle`);
+    const body = root.querySelector(`#${prefix}CtaBody`);
+    const textEl = root.querySelector(`#${prefix}CtaText`);
+    const presetEl = root.querySelector(`#${prefix}CtaPreset`);
+    const handEl = root.querySelector(`#${prefix}CtaShowHand`);
+    const openStudioBtn = root.querySelector(`#${prefix}CtaOpenStudio`);
+    if (!toggle || !body) return;
+    let curColor = readCtaPrefs().bgColor;
+    const persist = (overridePresetPos) => {
+      const prev = readCtaPrefs();
+      const selectedPreset = presetEl?.value || prev.preset || 'edge';
+      const nextPos = overridePresetPos && CTA_POS_PRESETS[selectedPreset]
+        ? {
+            preset: selectedPreset,
+            posY: CTA_POS_PRESETS[selectedPreset].posY,
+            handX: CTA_POS_PRESETS[selectedPreset].handX,
+            handOffsetY: CTA_POS_PRESETS[selectedPreset].handOffsetY,
+            handY: CTA_POS_PRESETS[selectedPreset].posY + CTA_POS_PRESETS[selectedPreset].handOffsetY
+          }
+        : {
+            preset: selectedPreset,
+            posY: prev.posY,
+            handX: prev.handX,
+            handOffsetY: prev.handOffsetY,
+            handY: prev.posY + prev.handOffsetY
+          };
+      saveCtaPrefs({
+        ...prev,
+        ...nextPos,
+        enabled: toggle.checked,
+        text: (textEl?.value || '').trim() || DEFAULT_CTA_TEXT,
+        bgColor: curColor,
+        showHand: Boolean(handEl?.checked)
+      });
+    };
+    toggle.addEventListener('change', () => { body.classList.toggle('hidden', !toggle.checked); persist(false); });
+    textEl?.addEventListener('input', () => persist(false));
+    presetEl?.addEventListener('change', () => persist(true));
+    handEl?.addEventListener('change', () => persist(false));
+    openStudioBtn?.addEventListener('click', () => {
+      if (window.CloudVideoCtaStudio && typeof window.CloudVideoCtaStudio.open === 'function') {
+        window.CloudVideoCtaStudio.open();
+      }
+    });
+    root.querySelectorAll(`.${prefix}-cta-color`).forEach(btn => {
+      btn.addEventListener('click', () => {
+        curColor = btn.getAttribute('data-cta-color') || 'ea580c';
+        root.querySelectorAll(`.${prefix}-cta-color`).forEach(b => {
+          b.className = `${prefix}-cta-color w-5 h-5 rounded-full border-2 ${b === btn ? 'border-slate-900 scale-110' : 'border-white'} shadow-xs transition`;
+        });
+        persist(false);
+      });
+    });
+  }
+  function readCtaPayloadFrom(root, prefix) {
+    const toggle = root?.querySelector(`#${prefix}CtaToggle`);
+    if (!toggle || !toggle.checked) return null;
+    const p = readCtaPrefs();
+    const presetKey = root.querySelector(`#${prefix}CtaPreset`)?.value || p.preset || 'edge';
+    const presetPos = CTA_POS_PRESETS[presetKey];
+    const useCustom = presetKey === 'custom' || presetKey === p.preset;
+    const posY = useCustom ? p.posY : (presetPos ? presetPos.posY : p.posY);
+    const handX = useCustom ? p.handX : (presetPos ? presetPos.handX : p.handX);
+    const handOffsetY = useCustom ? p.handOffsetY : (presetPos ? presetPos.handOffsetY : p.handOffsetY);
+    return {
+      enabled: true,
+      text: (root.querySelector(`#${prefix}CtaText`)?.value || p.text || '').trim(),
+      bgColor: p.bgColor || 'ea580c',
+      showHand: Boolean(root.querySelector(`#${prefix}CtaShowHand`)?.checked),
+      handPublicId: p.handPublicId || DEFAULT_CTA_HAND_ID,
+      posY,
+      handX,
+      handY: posY + handOffsetY,
+      handWidth: p.handWidth || 105,
+      handAngle: p.handAngle || 0,
+      handFlipX: Boolean(p.handFlipX)
+    };
+  }
   const DEFAULT_SPINTAX = '{Đạo hữu nào tò mò thì ấn vô coi thử|Cái kết thật sự nằm ở đây nè cả nhà|Mới phát hiện cái này hay xỉu, ai chưa thử xem thử nè|Ai hỏi món này thì mình để sẵn đây nha} 👇 {link}';
 
   function hasHttpUrl(text) {
@@ -502,6 +678,8 @@
             <p class="text-[10px] text-slate-400">Tự đăng sau giờ hẹn ~90 giây qua /api/auto-comment (cần quyền pages_manage_engagement).</p>
           </div>
 
+          ${buildCtaBlockHtml('fbSched')}
+
           <div id="fbSchedTimeHint" class="text-xs rounded-xl px-3 py-2 bg-slate-50 border border-slate-200 text-slate-600"></div>
           <div id="fbSchedError" class="hidden text-xs rounded-xl px-3 py-2 bg-red-50 border border-red-200 text-red-700"></div>
 
@@ -576,6 +754,7 @@
       refreshModalPreview();
       lnkEl.focus();
     });
+    bindCtaBlock(wrap, 'fbSched');
     wrap.querySelector('#fbSchedForm').addEventListener('submit', handleModalSubmit);
 
     return wrap;
@@ -649,6 +828,7 @@
           cloudinaryUrl: activeVideo.url,
           description,
           firstComment,
+          cta: readCtaPayloadFrom(modalEl, 'fbSched'),
           scheduledUnixTime: unix,
           ratio,
           title: activeVideo.title || '',
@@ -888,6 +1068,8 @@
           </div>
         </div>
 
+        ${buildCtaBlockHtml('upFb')}
+
         <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 cursor-pointer select-none">
           <input id="upFbDeleteAfter" type="checkbox" class="mt-0.5 accent-amber-600" />
           <span class="text-xs text-amber-900 leading-snug">
@@ -948,6 +1130,7 @@
 
     card.querySelector('#upFbDate').addEventListener('input', () => updateUploadTimeHint(''));
     card.querySelector('#upFbTime').addEventListener('input', () => updateUploadTimeHint(''));
+    bindCtaBlock(card, 'upFb');
     card.querySelector('#upFbDeleteAfter').addEventListener('change', syncUploadButtonState);
 
     const initialFolderId = uploadGetFolderId() || 'chung';
@@ -1048,10 +1231,11 @@
     }
 
     saveFolderPagePref(folderId || uploadGetFolderId() || 'chung', pageIds);
-    return { ok: true, enabled: true, pageIds, scheduledUnixTime: unix, ratio, deleteFromCloudinaryAfter, firstComment };
+    const cta = readCtaPayloadFrom(uploadCardEl, 'upFb');
+    return { ok: true, enabled: true, pageIds, scheduledUnixTime: unix, ratio, deleteFromCloudinaryAfter, firstComment, cta };
   }
 
-  async function scheduleAfterUpload({ publicId, cloudinaryUrl, description, title, fileName, pageIds, scheduledUnixTime, ratio, deleteFromCloudinaryAfter, firstComment }) {
+  async function scheduleAfterUpload({ publicId, cloudinaryUrl, description, title, fileName, pageIds, scheduledUnixTime, ratio, deleteFromCloudinaryAfter, firstComment, cta }) {
     const res = await fetch('/api/schedule-reel', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1063,6 +1247,7 @@
         scheduledUnixTime,
         ratio,
         firstComment: String(firstComment || '').trim(),
+        ...(cta ? { cta } : {}),
         deleteFromCloudinaryAfter: Boolean(deleteFromCloudinaryAfter),
         title,
         fileName,

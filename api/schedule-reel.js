@@ -15,6 +15,7 @@
 const { enqueueComments } = require('./auto-comment.js');
 
 const REEL_TRANSFORM = 'b_blurred:1800:-20,c_pad,h_1920,w_1080/';
+const DEFAULT_CTA_HAND_PUBLIC_ID = (process.env.FB_CTA_HAND_PUBLIC_ID || '1798231067826_uhwfv7').trim();
 const MIN_LEAD_SECONDS = 10 * 60;           // Facebook yêu cầu >= 10 phút
 const MAX_LEAD_SECONDS = 29 * 24 * 60 * 60; // Facebook cho phép tối đa 29 ngày
 const HEAD_MAX_ATTEMPTS = 25;               // Tối đa ~75s chờ Cloudinary render lần đầu
@@ -87,7 +88,63 @@ function encodeB64(val) {
   return Buffer.from(String(val || ''), 'utf8').toString('base64').replace(/=+$/g, '');
 }
 
-function buildReelUrl(cloudinaryUrl, ratio) {
+function encodeCloudinaryText(text) {
+  const safe = String(text || '').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!safe) return '';
+  // Cloudinary yêu cầu double-encode cho % , / ? # trong l_text
+  return encodeURIComponent(safe)
+    .replace(/%25/g, '%2525')
+    .replace(/%2C/g, '%252C')
+    .replace(/%2F/g, '%252F')
+    .replace(/%3F/g, '%253F')
+    .replace(/%23/g, '%2523');
+}
+
+function normalizeHexColor(val, fallback = 'ea580c') {
+  const clean = String(val || '').replace(/^#/, '').trim().toLowerCase();
+  return /^[0-9a-f]{6}$/.test(clean) ? clean : fallback;
+}
+
+function buildCtaOverlayTransforms(cta, ratio) {
+  if (!cta || !cta.enabled) return '';
+  const text = String(cta.text || '').trim();
+  const showHand = cta.showHand !== false;
+  const handPublicId = String(cta.handPublicId || DEFAULT_CTA_HAND_PUBLIC_ID).trim().replace(/\.(gif|png|webp|mp4)$/i, '');
+  const bgColor = normalizeHexColor(cta.bgColor, 'ea580c');
+  const posY = Number.isFinite(Number(cta.posY)) ? Math.round(Number(cta.posY)) : (ratio === 'original' ? 0 : 315);
+  const handX = Number.isFinite(Number(cta.handX)) ? Math.round(Number(cta.handX)) : 165;
+  const handY = Number.isFinite(Number(cta.handY)) ? Math.round(Number(cta.handY)) : posY + 60;
+  const handWidth = Math.max(50, Math.min(240, Math.round(Number(cta.handWidth) || 105)));
+  const handAngle = Number.isFinite(Number(cta.handAngle)) ? Math.max(-180, Math.min(180, Math.round(Number(cta.handAngle)))) : 0;
+  const handFlipX = Boolean(cta.handFlipX);
+
+  const segs = [];
+  if (text) {
+    const padded = `\u00A0\u00A0${text}\u00A0\u00A0`;
+    const encText = encodeCloudinaryText(padded);
+    const fontSize = ratio === 'original' ? 30 : 32;
+    const gravity = ratio === 'original' ? 'g_south' : 'g_center';
+    const yVal = ratio === 'original' ? Math.max(60, Math.abs(posY || 220)) : posY;
+    segs.push(`l_text:Arial_${fontSize}_bold:${encText},co_white,b_rgb:${bgColor},c_fit,w_860,r_18/fl_layer_apply,${gravity},y_${yVal}/`);
+  }
+  if (showHand && handPublicId) {
+    const safeId = handPublicId.replace(/\//g, ':');
+    const gravity = ratio === 'original' ? 'g_south' : 'g_center';
+    const yVal = ratio === 'original' ? Math.max(10, Math.abs((posY || 220) - 55)) : handY;
+    let handTransform = `l_${safeId},w_${handWidth}`;
+    if (handFlipX && handAngle !== 0) {
+      handTransform += `,a_hflip/a_${handAngle}`;
+    } else if (handFlipX) {
+      handTransform += `,a_hflip`;
+    } else if (handAngle !== 0) {
+      handTransform += `,a_${handAngle}`;
+    }
+    segs.push(`${handTransform}/fl_layer_apply,${gravity},x_${handX},y_${yVal}/`);
+  }
+  return segs.join('');
+}
+
+function buildReelUrl(cloudinaryUrl, ratio, cta) {
   const raw = String(cloudinaryUrl || '').trim();
   if (!raw.startsWith('https://res.cloudinary.com/') || !raw.includes('/video/upload/')) {
     throw new Error('URL video Cloudinary không hợp lệ.');
@@ -95,15 +152,14 @@ function buildReelUrl(cloudinaryUrl, ratio) {
 
   // Tuyệt đối loại bỏ fl_attachment nếu lỡ truyền nhầm URL tải về
   const cleaned = raw.replace(/\/fl_attachment[^/]*\//g, '/');
-  if (ratio === 'original') {
-    return cleaned;
-  }
+  const baseTransform = (ratio === 'original' || cleaned.includes('b_blurred:1800:-20,c_pad,h_1920,w_1080'))
+    ? ''
+    : REEL_TRANSFORM;
+  const ctaTransform = buildCtaOverlayTransforms(cta, ratio);
+  const combined = baseTransform + ctaTransform;
 
-  // Tránh chèn trùng transformation nếu đã có sẵn
-  if (cleaned.includes('/video/upload/' + REEL_TRANSFORM) || cleaned.includes('b_blurred:1800:-20,c_pad,h_1920,w_1080')) {
-    return cleaned;
-  }
-  return cleaned.replace('/video/upload/', '/video/upload/' + REEL_TRANSFORM);
+  if (!combined) return cleaned;
+  return cleaned.replace('/video/upload/', '/video/upload/' + combined);
 }
 
 async function waitForCloudinaryReady(url) {
@@ -383,7 +439,8 @@ module.exports = async function handler(req, res) {
 
   try {
     // Bước A & B: Tạo URL 9:16 & chờ Cloudinary render CHỈ 1 LẦN cho tất cả các Page
-    const reelUrl = buildReelUrl(cloudinaryUrl, ratio);
+    const cta = body.cta && typeof body.cta === 'object' ? body.cta : null;
+    const reelUrl = buildReelUrl(cloudinaryUrl, ratio, cta);
     await waitForCloudinaryReady(reelUrl);
 
     // Bước C: Lên lịch lần lượt từng Page đã chọn
