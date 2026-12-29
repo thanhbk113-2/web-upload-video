@@ -11,6 +11,9 @@
   let triggerBtnEl = null;
   let queueItems = [];
   let activeFilter = "all"; // 'all' | 'pending' | 'nolink' | 'done' | 'failed'
+  let activePageFilter = "all"; // 'all' | pageId
+  let collapsedPages = new Set();
+  let expandedItemIds = new Set();
   let searchQuery = "";
   let editingItemId = null;
   let isBusy = false;
@@ -35,6 +38,24 @@
 
   function hasLink(text) {
     return /https?:\/\/\S+/i.test(String(text || ""));
+  }
+
+  function extractFirstLink(text) {
+    const m = String(text || "").match(/https?:\/\/[^\s<>"{}|\\^`[\]]+/i);
+    return m ? m[0] : "";
+  }
+
+  function formatShortLink(url) {
+    const clean = String(url || "").replace(/^https?:\/\/(www\.)?/i, "");
+    return clean.length > 34 ? `${clean.slice(0, 32)}…` : clean;
+  }
+
+  function getPageKey(item) {
+    return String(item?.pageId || item?.pageName || "unknown");
+  }
+
+  function getPageLabel(item) {
+    return String(item?.pageName || item?.pageId || "Page");
   }
 
   function isMissingLink(item) {
@@ -163,7 +184,7 @@
     });
 
     const q = searchQuery.trim().toLowerCase();
-    const filtered = queueItems.filter((i) => {
+    const baseFiltered = queueItems.filter((i) => {
       if (activeFilter === "pending" && (i.commented || i.failedPermanent))
         return false;
       if (activeFilter === "nolink" && !isMissingLink(i)) return false;
@@ -178,6 +199,80 @@
       return true;
     });
 
+    // Gom thống kê theo từng Page cho thanh pill lọc
+    const pageStatsMap = new Map();
+    for (const item of baseFiltered) {
+      const key = getPageKey(item);
+      if (!pageStatsMap.has(key)) {
+        pageStatsMap.set(key, {
+          key,
+          label: getPageLabel(item),
+          count: 0,
+          missing: 0,
+          failed: 0,
+        });
+      }
+      const st = pageStatsMap.get(key);
+      st.count++;
+      if (isMissingLink(item)) st.missing++;
+      if (!item.commented && item.failedPermanent) st.failed++;
+    }
+    const pageStats = Array.from(pageStatsMap.values()).sort((a, b) => {
+      const aWarn = a.missing + a.failed;
+      const bWarn = b.missing + b.failed;
+      if (aWarn !== bWarn) return bWarn - aWarn;
+      return a.label.localeCompare(b.label, "vi");
+    });
+
+    if (
+      activePageFilter !== "all" &&
+      !pageStatsMap.has(activePageFilter)
+    ) {
+      activePageFilter = "all";
+    }
+
+    const pageBar = modalEl.querySelector("#cqPageFilterBar");
+    if (pageBar) {
+      if (pageStats.length > 1) {
+        const allActive = activePageFilter === "all";
+        pageBar.classList.remove("hidden");
+        pageBar.innerHTML = [
+          `<button type="button" data-cq-page="all" class="cq-page-btn px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${allActive ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200 hover:border-indigo-300 hover:text-indigo-700"}">Tất cả Page (${baseFiltered.length})</button>`,
+          ...pageStats.map((ps) => {
+            const active = activePageFilter === ps.key;
+            const warnCount = ps.missing + ps.failed;
+            const warnBadge =
+              warnCount > 0
+                ? `<span class="ml-1 px-1.5 py-0.2 rounded-full text-[9px] font-bold ${active ? "bg-white/25 text-white" : ps.failed > 0 ? "bg-rose-100 text-rose-700" : "bg-orange-100 text-orange-700"}">${warnCount}</span>`
+                : "";
+            return `<button type="button" data-cq-page="${escapeHtml(ps.key)}" class="cq-page-btn inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${active ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-700 border-slate-200 hover:border-indigo-300 hover:text-indigo-700"}">${escapeHtml(ps.label)} (${ps.count})${warnBadge}</button>`;
+          }),
+        ].join("");
+        pageBar.querySelectorAll(".cq-page-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            activePageFilter = btn.getAttribute("data-cq-page") || "all";
+            editingItemId = null;
+            renderList();
+          });
+        });
+      } else {
+        pageBar.classList.add("hidden");
+        pageBar.innerHTML = "";
+      }
+    }
+
+    const filtered = baseFiltered.filter(
+      (i) => activePageFilter === "all" || getPageKey(i) === activePageFilter,
+    );
+
+    // Tab Đang chờ / Thiếu link: bài sắp đăng gần nhất lên đầu
+    const ascSort = activeFilter === "pending" || activeFilter === "nolink";
+    filtered.sort((a, b) => {
+      const ta = Number(a.scheduledAt || a.createdAt || 0);
+      const tb = Number(b.scheduledAt || b.createdAt || 0);
+      return ascSort ? ta - tb : tb - ta;
+    });
+
     const body = modalEl.querySelector("#cqListBody");
     if (filtered.length === 0) {
       body.innerHTML = `
@@ -189,61 +284,137 @@
       return;
     }
 
-    body.innerHTML = filtered
-      .map((item) => {
-        const isDone = Boolean(item.commented);
-        const isDeletedFb = !isDone && Boolean(item.cancelledDeleted);
-        const isFailed = !isDone && Boolean(item.failedPermanent);
-        const missingLink = isMissingLink(item);
-        const isEditing = !isDone && editingItemId === item.id;
-        const hasVideoInfo = Boolean(
-          item.fileName || item.videoTitle || item.thumbUrl,
-        );
+    // Gom nhóm hiển thị theo Page
+    const groupsMap = new Map();
+    for (const item of filtered) {
+      const key = getPageKey(item);
+      if (!groupsMap.has(key)) {
+        groupsMap.set(key, {
+          key,
+          label: getPageLabel(item),
+          items: [],
+          missing: 0,
+          failed: 0,
+        });
+      }
+      const g = groupsMap.get(key);
+      g.items.push(item);
+      if (isMissingLink(item)) g.missing++;
+      if (!item.commented && item.failedPermanent) g.failed++;
+    }
+    const groups = Array.from(groupsMap.values()).sort((a, b) => {
+      const aWarn = a.missing + a.failed;
+      const bWarn = b.missing + b.failed;
+      if (aWarn !== bWarn) return bWarn - aWarn;
+      return a.label.localeCompare(b.label, "vi");
+    });
 
-        const cardCls = missingLink
-          ? "border-amber-300 bg-amber-50/30"
-          : isDeletedFb
-            ? "border-rose-200 bg-rose-50/25"
-            : "border-slate-200 bg-white";
-        const badgeCls = isDone
-          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-          : isDeletedFb
-            ? "bg-rose-50 text-rose-700 border-rose-200"
-            : isFailed
-              ? "bg-red-50 text-red-700 border-red-200"
-              : "bg-amber-50 text-amber-800 border-amber-200";
-        const badgeText = isDone
-          ? "Đã bình luận"
-          : isDeletedFb
-            ? "Video đã xóa"
-            : isFailed
-              ? "Lỗi dừng hẳn"
-              : "Đang chờ";
-        const displayText =
-          isDone && item.commentText ? item.commentText : item.comment || "";
-        const hasErr = Boolean(item.lastError);
+    const renderRow = (item) => {
+      const isDone = Boolean(item.commented);
+      const isDeletedFb = !isDone && Boolean(item.cancelledDeleted);
+      const isFailed = !isDone && Boolean(item.failedPermanent);
+      const missingLink = isMissingLink(item);
+      const isEditing = !isDone && editingItemId === item.id;
+      const isExpanded = expandedItemIds.has(item.id);
 
-        return `
-        <div class="rounded-xl border ${cardCls} p-3 space-y-2 shadow-xs">
-          <div class="flex items-start justify-between gap-2">
-            <div class="flex items-center flex-wrap gap-1.5 min-w-0">
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border ${badgeCls}">${badgeText}</span>
-              ${missingLink ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-orange-100 text-orange-800 border-orange-300">Thiếu link</span>` : ""}
-              <span class="text-xs font-semibold text-slate-800 truncate">${escapeHtml(item.pageName || item.pageId)}</span>
-              <span class="text-[11px] text-slate-400">•</span>
-              <span class="text-[11px] text-slate-500">${formatVn(item.scheduledAt)}</span>
+      const rowBg = missingLink
+        ? "bg-amber-50/45"
+        : isDeletedFb
+          ? "bg-rose-50/30"
+          : isEditing
+            ? "bg-indigo-50/30"
+            : "bg-white hover:bg-slate-50/70";
+      const badgeCls = isDone
+        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+        : isDeletedFb
+          ? "bg-rose-50 text-rose-700 border-rose-200"
+          : isFailed
+            ? "bg-red-50 text-red-700 border-red-200"
+            : "bg-amber-50 text-amber-800 border-amber-200";
+      const badgeText = isDone
+        ? "Đã bình luận"
+        : isDeletedFb
+          ? "Đã xóa FB"
+          : isFailed
+            ? "Lỗi"
+            : "Đang chờ";
+      const displayText =
+        isDone && item.commentText ? item.commentText : item.comment || "";
+      const firstUrl = extractFirstLink(displayText);
+      const hasErr = Boolean(item.lastError);
+
+      return `
+        <div class="px-3 py-2.5 ${rowBg} transition">
+          <div class="flex items-start gap-2.5">
+            ${
+              item.thumbUrl
+                ? `<img src="${escapeHtml(item.thumbUrl)}" alt="" class="w-9 h-9 rounded-lg object-cover bg-slate-200 shrink-0 mt-0.5" loading="lazy" />`
+                : `<div class="w-9 h-9 rounded-lg bg-slate-200 text-slate-500 flex items-center justify-center text-[9px] font-bold shrink-0 mt-0.5">MP4</div>`
+            }
+            <div class="min-w-0 flex-1 space-y-1">
+              <div class="flex items-center flex-wrap gap-1.5">
+                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold border ${badgeCls}">${badgeText}</span>
+                <span class="text-[11px] font-semibold text-slate-700 whitespace-nowrap">${formatVn(item.scheduledAt)}</span>
+                ${item.fileName ? `<span class="text-[11px] font-medium text-slate-500 truncate max-w-[160px]" title="${escapeHtml(item.fileName)}">${escapeHtml(item.fileName)}</span>` : ""}
+                ${
+                  missingLink
+                    ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold border bg-orange-100 text-orange-800 border-orange-300">Thiếu link</span>`
+                    : firstUrl
+                      ? `<a href="${escapeHtml(firstUrl)}" target="_blank" rel="noopener noreferrer" class="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 truncate max-w-[200px]" title="${escapeHtml(firstUrl)}">${escapeHtml(formatShortLink(firstUrl))}</a>`
+                      : ""
+                }
+              </div>
+
+              ${
+                isEditing
+                  ? `
+                <div class="space-y-2 rounded-lg bg-white border border-indigo-200 p-2.5 mt-1" data-cq-editor="${escapeHtml(item.id)}">
+                  <div class="flex items-center gap-1.5">
+                    <input
+                      type="url"
+                      class="cq-quick-link-input flex-1 min-w-0 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-400"
+                      placeholder="Dán link Shopee / tiếp thị để gắn nhanh..."
+                    />
+                    <button type="button" class="cq-paste-attach-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 shrink-0">Dán &amp; Gắn</button>
+                  </div>
+                  <textarea
+                    rows="3"
+                    class="cq-edit-textarea w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-400 resize-y"
+                  >${escapeHtml(item.comment || "")}</textarea>
+                  <div class="flex items-center justify-end gap-1.5">
+                    <button type="button" class="cq-cancel-edit-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium border border-slate-200 text-slate-600 hover:bg-slate-50">Đóng</button>
+                    <button type="button" data-cq-save="${escapeHtml(item.id)}" class="cq-save-edit-btn px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-indigo-600 text-white hover:bg-indigo-700">Lưu thay đổi</button>
+                  </div>
+                </div>
+              `
+                  : isExpanded
+                    ? `
+                <div class="space-y-1.5 pt-0.5">
+                  ${item.videoTitle ? `<div class="text-[11px] text-slate-500 break-words">${escapeHtml(item.videoTitle)}</div>` : ""}
+                  <div class="text-xs text-slate-700 bg-slate-50 border border-slate-200/80 rounded-lg px-2.5 py-2 whitespace-pre-wrap break-words leading-relaxed">${escapeHtml(displayText)}</div>
+                  <div class="flex items-center flex-wrap justify-between gap-2 text-[10px] text-slate-400">
+                    <span class="truncate">Video ID: <code class="text-slate-500">${escapeHtml(item.videoId)}</code>${item.attempts ? ` • Thử: ${item.attempts}/5` : ""}</span>
+                    ${isDone && item.commentedAt ? `<span>Xong: ${formatVn(item.commentedAt)}</span>` : "<span>+90s sau giờ hẹn</span>"}
+                  </div>
+                </div>
+              `
+                    : `
+                <div class="text-xs text-slate-600 truncate" title="${escapeHtml(displayText)}">${escapeHtml(displayText.replace(/\s+/g, " "))}</div>
+              `
+              }
+
+              ${hasErr ? `<div class="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded-lg px-2 py-1 break-words">Lỗi: ${escapeHtml(item.lastError)}</div>` : ""}
             </div>
-            <div class="flex items-center gap-1 shrink-0">
+
+            <div class="flex items-center gap-1 shrink-0 mt-0.5">
+              ${
+                !isEditing
+                  ? `<button type="button" data-cq-expand="${escapeHtml(item.id)}" class="cq-expand-btn px-2 py-1 rounded-lg text-[11px] font-medium border border-slate-200 text-slate-500 hover:text-slate-800 hover:bg-white transition" title="Xem đầy đủ spintax & Video ID">${isExpanded ? "Thu" : "Xem"}</button>`
+                  : ""
+              }
               ${
                 !isDone
-                  ? `
-                <button
-                  type="button"
-                  data-cq-edit="${escapeHtml(item.id)}"
-                  class="cq-edit-btn px-2 py-1 rounded-lg text-[11px] font-semibold border ${isEditing ? "border-indigo-500 bg-indigo-50 text-indigo-700" : "border-slate-200 text-slate-600 hover:text-indigo-700 hover:border-indigo-300 hover:bg-indigo-50"} transition"
-                  title="Sửa nội dung / gắn bổ sung link"
-                >${isEditing ? "Đang sửa" : "Sửa"}</button>
-              `
+                  ? `<button type="button" data-cq-edit="${escapeHtml(item.id)}" class="cq-edit-btn px-2 py-1 rounded-lg text-[11px] font-semibold border ${isEditing ? "border-indigo-500 bg-indigo-50 text-indigo-700" : "border-slate-200 text-slate-600 hover:text-indigo-700 hover:border-indigo-300 hover:bg-indigo-50"} transition" title="Sửa nội dung / gắn bổ sung link">${isEditing ? "Đóng" : "Sửa"}</button>`
                   : ""
               }
               <button
@@ -254,58 +425,55 @@
               >${isDone || isFailed ? "Xóa" : "Hủy"}</button>
             </div>
           </div>
+        </div>
+      `;
+    };
 
-          ${
-            hasVideoInfo
-              ? `
-            <div class="flex items-center gap-2.5 rounded-lg bg-slate-50/90 border border-slate-100 p-2">
-              ${item.thumbUrl ? `<img src="${escapeHtml(item.thumbUrl)}" alt="" class="w-10 h-10 rounded-md object-cover bg-slate-200 shrink-0" loading="lazy" />` : `<div class="w-10 h-10 rounded-md bg-slate-200 text-slate-400 flex items-center justify-center text-[10px] font-semibold shrink-0">MP4</div>`}
-              <div class="min-w-0 flex-1">
-                ${item.fileName ? `<div class="text-[11px] font-bold text-slate-800 truncate">${escapeHtml(item.fileName)}</div>` : ""}
-                ${item.videoTitle ? `<div class="text-[11px] text-slate-500 truncate">${escapeHtml(item.videoTitle)}</div>` : ""}
-              </div>
+    body.innerHTML = groups
+      .map((g) => {
+        const isCollapsed =
+          activePageFilter === "all" && collapsedPages.has(g.key);
+        return `
+        <div class="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-xs">
+          <button
+            type="button"
+            data-cq-group-toggle="${escapeHtml(g.key)}"
+            class="cq-group-header w-full px-3 py-2 bg-slate-50/90 hover:bg-slate-100/80 border-b ${isCollapsed ? "border-transparent" : "border-slate-200/80"} flex items-center justify-between gap-2 text-left transition"
+          >
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-slate-400 text-[11px] w-3 text-center shrink-0">${isCollapsed ? "▸" : "▾"}</span>
+              <span class="text-xs font-bold text-slate-800 truncate">${escapeHtml(g.label)}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white border border-slate-200 text-slate-600 shrink-0">${g.items.length} bài</span>
+              ${g.missing > 0 ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-orange-100 text-orange-800 border border-orange-200 shrink-0">${g.missing} thiếu link</span>` : ""}
+              ${g.failed > 0 ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 text-rose-700 border border-rose-200 shrink-0">${g.failed} lỗi</span>` : ""}
             </div>
-          `
-              : ""
-          }
-
-          ${
-            isEditing
-              ? `
-            <div class="space-y-2 rounded-lg bg-white border border-indigo-200 p-2.5" data-cq-editor="${escapeHtml(item.id)}">
-              <div class="flex items-center gap-1.5">
-                <input
-                  type="url"
-                  class="cq-quick-link-input flex-1 min-w-0 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-400"
-                  placeholder="Dán link Shopee / tiếp thị để gắn nhanh..."
-                />
-                <button type="button" class="cq-paste-attach-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 shrink-0">Dán &amp; Gắn</button>
-              </div>
-              <textarea
-                rows="3"
-                class="cq-edit-textarea w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-400 resize-y"
-              >${escapeHtml(item.comment || "")}</textarea>
-              <div class="flex items-center justify-end gap-1.5">
-                <button type="button" class="cq-cancel-edit-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium border border-slate-200 text-slate-600 hover:bg-slate-50">Đóng</button>
-                <button type="button" data-cq-save="${escapeHtml(item.id)}" class="cq-save-edit-btn px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-indigo-600 text-white hover:bg-indigo-700">Lưu thay đổi</button>
-              </div>
-            </div>
-          `
-              : `
-            <div class="text-xs text-slate-700 bg-slate-50 border border-slate-100 rounded-lg px-2.5 py-2 whitespace-pre-wrap break-words leading-relaxed">${escapeHtml(displayText)}</div>
-          `
-          }
-
-          <div class="flex items-center justify-between gap-2 text-[10px] text-slate-400">
-            <span class="truncate">Video ID: <code class="text-slate-500">${escapeHtml(item.videoId)}</code>${item.attempts ? ` • Thử: ${item.attempts}/5` : ""}</span>
-            ${isDone && item.commentedAt ? `<span>Xong: ${formatVn(item.commentedAt)}</span>` : "<span>+90s sau giờ hẹn</span>"}
-          </div>
-
-          ${hasErr ? `<div class="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5 break-words">Lỗi: ${escapeHtml(item.lastError)}</div>` : ""}
+            <span class="text-[10px] text-slate-400 shrink-0">${isCollapsed ? "Mở" : "Thu gọn"}</span>
+          </button>
+          ${isCollapsed ? "" : `<div class="divide-y divide-slate-100">${g.items.map(renderRow).join("")}</div>`}
         </div>
       `;
       })
       .join("");
+
+    body.querySelectorAll(".cq-group-header").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-cq-group-toggle");
+        if (!key || activePageFilter !== "all") return;
+        if (collapsedPages.has(key)) collapsedPages.delete(key);
+        else collapsedPages.add(key);
+        renderList();
+      });
+    });
+
+    body.querySelectorAll(".cq-expand-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-cq-expand");
+        if (!id) return;
+        if (expandedItemIds.has(id)) expandedItemIds.delete(id);
+        else expandedItemIds.add(id);
+        renderList();
+      });
+    });
 
     body.querySelectorAll(".cq-del-btn").forEach((btn) => {
       btn.addEventListener("click", () =>
@@ -523,7 +691,7 @@
     wrap.className =
       "hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs";
     wrap.innerHTML = `
-      <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
         <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-indigo-50/70 to-blue-50/70 shrink-0">
           <div class="flex items-center gap-2.5 min-w-0">
             <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
@@ -587,6 +755,7 @@
             </div>
           </div>
 
+          <div id="cqPageFilterBar" class="hidden flex flex-wrap items-center gap-1.5"></div>
           <div id="cqStatusBar" class="hidden"></div>
           <div id="cqListBody" class="space-y-2.5"></div>
         </div>
