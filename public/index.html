@@ -1221,22 +1221,6 @@
             .trim();
         }
 
-        function buildPreviewVideoUrl(rawUrl, ratio) {
-          if (!rawUrl || !rawUrl.includes("/video/upload/"))
-            return rawUrl || "";
-          if (ratio === "1:1")
-            return rawUrl.replace(
-              "/video/upload/",
-              "/video/upload/b_blurred:1800:-20,c_pad,h_1080,w_1080/",
-            );
-          if (ratio === "9:16")
-            return rawUrl.replace(
-              "/video/upload/",
-              "/video/upload/b_blurred:1800:-20,c_pad,h_1920,w_1080/",
-            );
-          return rawUrl;
-        }
-
         function buildPreviewThumbUrl(rawUrl) {
           if (!rawUrl || !rawUrl.includes("/video/upload/"))
             return rawUrl || "";
@@ -1246,16 +1230,19 @@
             .replace(/\.[^/.]+$/, ".jpg");
         }
 
-        function buildDownloadUrl(rawUrl, ratio) {
+        function buildDownloadUrl(rawUrl, ratio, withAttachment = false) {
           if (!rawUrl || !rawUrl.includes("/video/upload/"))
             return rawUrl || "";
           const transMap = {
-            "1:1": "b_blurred:1800:-20,c_pad,h_1080,w_1080/fl_attachment/",
-            "9:16": "b_blurred:1800:-20,c_pad,h_1920,w_1080/fl_attachment/",
-            original: "fl_attachment/",
+            "1:1": "b_blurred:1800:-20,c_pad,h_1080,w_1080/",
+            "9:16": "b_blurred:1800:-20,c_pad,h_1920,w_1080/",
+            original: "",
           };
-          const prefix = transMap[ratio] || transMap.original;
-          return rawUrl.replace("/video/upload/", `/video/upload/${prefix}`);
+          const base = transMap[ratio] || transMap.original;
+          const prefix = withAttachment ? `${base}fl_attachment/` : base;
+          return prefix
+            ? rawUrl.replace("/video/upload/", `/video/upload/${prefix}`)
+            : rawUrl;
         }
 
         function getDlButtonLabel() {
@@ -1798,7 +1785,6 @@
 
               const vRatio =
                 v.ratio === "1:1" || v.ratio === "9:16" ? v.ratio : "original";
-              const previewVideoUrl = buildPreviewVideoUrl(v.url, vRatio);
               const previewThumbUrl =
                 buildPreviewThumbUrl(v.url, vRatio) || v.thumbnailUrl;
               const ratioFrameClass =
@@ -1819,7 +1805,14 @@
                 : "";
               const playerInner =
                 isPlaying && v.url
-                  ? `<video controls autoplay preload="metadata" src="${escapeHtml(previewVideoUrl)}" class="w-full h-full object-contain bg-black"></video>`
+                  ? vRatio === "original"
+                    ? `<video controls autoplay preload="metadata" src="${escapeHtml(v.url)}" class="w-full h-full object-contain bg-black"></video>`
+                    : `<div class="absolute inset-0 flex items-center justify-center overflow-hidden bg-black">
+                         <div class="relative ${ratioFrameClass} overflow-hidden shadow-lg bg-black">
+                           ${previewThumbUrl ? `<img src="${escapeHtml(previewThumbUrl)}" alt="" class="absolute inset-0 w-full h-full object-cover blur-lg brightness-75 scale-125 pointer-events-none" />` : ""}
+                           <video controls autoplay preload="metadata" src="${escapeHtml(v.url)}" class="relative w-full h-full object-contain"></video>
+                         </div>
+                       </div>`
                   : `
               <button data-play-id="${escapeHtml(v.id)}" class="play-trigger w-full h-full flex items-center justify-center group relative" aria-label="Phát video">
                 ${thumbLayerHtml}
@@ -2104,24 +2097,45 @@
               const id = btn.getAttribute("data-dlcopy-id");
               const v = videos.find((item) => item.id === id);
               if (!v || !v.url) return;
-              // Dùng Cloudinary URL transformation theo tỉ lệ đã chọn + fl_attachment để tải thẳng
+              // Dùng đúng URL chuẩn (không gắn fl_attachment) để tái sử dụng bản derived với FB Reels; fallback fl_attachment nếu fetch lỗi
               const ratio =
                 v.ratio === "1:1" || v.ratio === "9:16" ? v.ratio : "original";
-              const downloadUrl = buildDownloadUrl(v.url, ratio);
+              const downloadUrl = buildDownloadUrl(v.url, ratio, false);
+              const fallbackUrl = buildDownloadUrl(v.url, ratio, true);
               const baseName = stripExtension(v.fileName || "video");
               const extMatch = (v.fileName || "").match(/\.[^/.]+$/);
               const ext = extMatch ? extMatch[0] : ".mp4";
               const suffix =
                 ratio === "1:1" ? "_1x1" : ratio === "9:16" ? "_9x16" : "";
-              copyTextToClipboard(v.title).then(() => {
+              const fileNameOut = `${baseName}${suffix}${ext}`;
+              const ratioText = ratio === "original" ? "" : ` (${ratio})`;
+              const triggerAnchor = (href) => {
                 const a = document.createElement("a");
-                a.href = downloadUrl;
-                a.download = `${baseName}${suffix}${ext}`;
+                a.href = href;
+                a.download = fileNameOut;
                 document.body.appendChild(a);
                 a.click();
                 a.remove();
-                const ratioText = ratio === "original" ? "" : ` (${ratio})`;
-                showToast(`Đã copy tiêu đề & đang tải video${ratioText}!`);
+              };
+              const labelEl = btn.querySelector(".dlcopy-label");
+              const prevLabel = labelEl ? labelEl.textContent : "";
+              copyTextToClipboard(v.title).then(async () => {
+                btn.disabled = true;
+                if (labelEl) labelEl.textContent = "Đang tải...";
+                try {
+                  const res = await fetch(downloadUrl);
+                  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                  const blobUrl = URL.createObjectURL(await res.blob());
+                  triggerAnchor(blobUrl);
+                  setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+                  showToast(`Đã copy tiêu đề & đã tải video${ratioText}!`);
+                } catch {
+                  triggerAnchor(fallbackUrl);
+                  showToast(`Đã copy tiêu đề & đang tải video${ratioText}!`);
+                } finally {
+                  btn.disabled = false;
+                  if (labelEl) labelEl.textContent = prevLabel;
+                }
               });
             });
           });
@@ -3211,7 +3225,7 @@
       })();
     </script>
     <script src="/tiktok-scheduler.js?v=15" defer></script>
-    <script src="/fb-scheduler.js?v=14" defer></script>
+    <script src="/fb-scheduler.js?v=15" defer></script>
     <script src="/comment-queue.js?v=8" defer></script>
     <script src="/cta-studio.js?v=5" defer></script>
   </body>

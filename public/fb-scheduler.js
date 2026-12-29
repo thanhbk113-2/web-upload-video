@@ -644,6 +644,7 @@
                 </div>
               </label>
             </div>
+            <p id="fbSchedRatioAutoNote" class="hidden text-[11px] text-indigo-700 mt-1"></p>
           </div>
 
           <div class="rounded-xl bg-slate-50/80 border border-slate-200/80 p-3 space-y-2">
@@ -881,6 +882,24 @@
 
     setModalError('');
     setModalSubmitting(false);
+
+    const vw = Number(video.width) || 0;
+    const vh = Number(video.height) || 0;
+    const ratioNoteEl = modalEl.querySelector('#fbSchedRatioAutoNote');
+    const isVertical = vw > 0 && vh > 0 && vh > vw * 1.1;
+    const autoRatioVal = isVertical ? 'original' : '9:16';
+    const ratioRadio = modalEl.querySelector(`input[name="fbSchedRatio"][value="${autoRatioVal}"]`);
+    if (ratioRadio) ratioRadio.checked = true;
+    if (ratioNoteEl) {
+      if (vw > 0 && vh > 0) {
+        ratioNoteEl.textContent = isVertical
+          ? `Video đã dọc (${vw}×${vh}) → tự chọn Giữ nguyên gốc để đỡ tốn credit.`
+          : `Video đang ngang/vuông (${vw}×${vh}) → tự chọn 9:16 nền mờ.`;
+        ratioNoteEl.classList.remove('hidden');
+      } else {
+        ratioNoteEl.classList.add('hidden');
+      }
+    }
 
     const def = pickDefaultQuickSlot();
     modalEl.querySelector('#fbSchedDate').value = def.dateStr;

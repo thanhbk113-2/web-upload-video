@@ -552,7 +552,7 @@ module.exports = async function handler(req, res) {
         let thumbUrl = String(body.thumbUrl || '').trim();
         if (!thumbUrl && cloudinaryUrl.includes('/video/upload/')) {
           thumbUrl = cloudinaryUrl
-            .replace('/video/upload/', '/video/upload/c_fill,w_120,h_120,q_auto,f_auto,so_1/')
+            .replace('/video/upload/', '/video/upload/so_0,w_640,q_auto/')
             .replace(/\.(mp4|mov|webm|m4v|avi)(\?.*)?$/i, '.jpg');
         }
         const qRes = await enqueueComments(
