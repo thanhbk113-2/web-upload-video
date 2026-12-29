@@ -1387,6 +1387,7 @@
               return;
             }
 
+            document.getElementById("envWarningText").textContent = "";
             document.getElementById("envWarningBanner").classList.add("hidden");
             setStatus(true, `Đã đồng bộ: ${config.cloudName}`);
 
@@ -1649,6 +1650,15 @@
             }
           });
           if (ttActive) return;
+
+          const envBanner = document.getElementById("envWarningBanner");
+          const envText = document.getElementById("envWarningText");
+          if (envBanner && envText) {
+            envBanner.classList.toggle(
+              "hidden",
+              !envText.textContent.trim(),
+            );
+          }
 
           document
             .getElementById("uploadView")
@@ -3090,7 +3100,10 @@
                 document.getElementById("notesFabBtn"),
               ],
             });
-          if (notesOpen) {
+          if (
+            notesOpen &&
+            window.matchMedia("(hover: hover) and (pointer: fine)").matches
+          ) {
             document.getElementById("noteInputTextarea").focus();
           }
         }
@@ -3210,7 +3223,7 @@
         });
       })();
     </script>
-    <script src="/tiktok-scheduler.js?v=14" defer></script>
+    <script src="/tiktok-scheduler.js?v=15" defer></script>
     <script src="/fb-scheduler.js?v=14" defer></script>
     <script src="/comment-queue.js?v=8" defer></script>
     <script src="/cta-studio.js?v=5" defer></script>

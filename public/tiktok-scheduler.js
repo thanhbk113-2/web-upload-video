@@ -1376,9 +1376,9 @@
     }
     const viewEl = document.getElementById("tiktokSchedulerView");
     if (viewEl) viewEl.classList.add("hidden");
-    document
-      .querySelectorAll("[data-main-view]")
-      .forEach((el) => el.classList.remove("hidden"));
+    document.querySelectorAll("[data-main-view]").forEach((el) => {
+      if (el.id !== "envWarningBanner") el.classList.remove("hidden");
+    });
   }
 
   window.CloudVideoTikTokScheduler = {
