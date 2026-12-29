@@ -1271,6 +1271,10 @@
     isUploadScheduleEnabled,
     validateUploadSchedule,
     scheduleAfterUpload,
-    syncUploadButtonState
+    syncUploadButtonState,
+    DEFAULT_SPINTAX,
+    hasHttpUrl,
+    composeCommentWithLink,
+    resolveSpintaxSample
   };
 })();

@@ -18,14 +18,15 @@ if (fs.existsSync(envPath)) {
 const cloudinaryHandler = require('./api/cloudinary.js');
 const scheduleReelHandler = require('./api/schedule-reel.js');
 const autoCommentHandler = require('./api/auto-comment.js');
+const tiktokBulkHandler = require('./api/tiktok-bulk.js');
 const PORT = 3000;
 
 http.createServer((req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
-  if (url.pathname === '/api/cloudinary' || url.pathname === '/api/schedule-reel' || url.pathname === '/api/auto-comment') {
+  if (url.pathname === '/api/cloudinary' || url.pathname === '/api/schedule-reel' || url.pathname === '/api/auto-comment' || url.pathname === '/api/tiktok-bulk') {
     const handler = url.pathname === '/api/schedule-reel'
       ? scheduleReelHandler
-      : (url.pathname === '/api/auto-comment' ? autoCommentHandler : cloudinaryHandler);
+      : (url.pathname === '/api/auto-comment' ? autoCommentHandler : (url.pathname === '/api/tiktok-bulk' ? tiktokBulkHandler : cloudinaryHandler));
     req.query = Object.fromEntries(url.searchParams.entries());
     let rawBody = '';
     req.on('data', chunk => (rawBody += chunk));

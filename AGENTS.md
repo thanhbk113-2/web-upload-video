@@ -1,0 +1,56 @@
+# AGENTS.md — CloudVideo Sync
+
+## Tổng quan
+App quản lý/đồng bộ video theo thư mục trên Cloudinary và lên lịch đăng Facebook Reels + auto-comment affiliate + import TikTok hàng loạt.
+- **Stack**: Vanilla HTML/JS + Tailwind CDN + Lucide Icons CDN (zero build step, zero npm dependencies). Backend là Vercel Serverless Functions (Node.js CommonJS).
+- **Không dùng database ngoài**: toàn bộ dữ liệu (folder, video metadata, ghi chú, hàng đợi comment) lưu trực tiếp trên Cloudinary.
+- **Deploy**: Vercel (`vercel.json` rewrite `/api/(.*)` → `/api/$1`, `/(.*)` → `/public/$1`).
+- **Chạy local**: `npm run dev` → `node dev.js` (`http://localhost:3000`, tự đọc `.env.local`).
+
+## Cấu trúc file
+- `dev.js` — HTTP server local map 4 route `/api/*` + serve static từ `public/`.
+- `vercel.json` — rewrites cho Vercel.
+- `package.json` — chỉ có script `dev`, không dependencies.
+- `api/cloudinary.js` — API đồng bộ Cloudinary (GET `config`, `sync`, `get_notes`; POST `create_folder`, `update_title`, `toggle_posted`, `update_ratio`, `delete_video`, `delete_folder`, `save_notes`).
+- `api/schedule-reel.js` — Facebook Reels Graph API (GET `pages`; POST lên lịch 1 hoặc nhiều Fanpage, transform 9:16 nền mờ + overlay CTA/GIF ngón tay, chờ Cloudinary HEAD ready, tùy chọn tự xóa bản tạm sau khi FB upload xong, đưa first comment vào queue).
+- `api/auto-comment.js` — Hàng đợi bình luận đầu tiên hỗ trợ spintax `{a|b|c}`. GET/POST mặc định quét bài tới hạn (`scheduledAt + 90s`); `action=list|update|delete`. Bảo vệ bằng `CRON_SECRET` (query `secret` hoặc `Bearer`). Export thêm `enqueueComments`, `resolveSpintax`.
+- `api/tiktok-bulk.js` — Quét link TikTok qua API bên thứ 3 (`tikwm`), lưu cấu hình & lịch sử `_cloudvideo_tiktok.json`, gọi `schedule-reel.js` hàng loạt (`GET status|get_state`; `POST resolve|upload_cloudinary|save_state|schedule_bulk`).
+- `public/index.html` (~3200 dòng) — SPA chính: sidebar folder, upload trực tiếp trình duyệt → Cloudinary (né giới hạn 4.5MB Vercel), filter (`all|unposted|scheduled|posted`), ratio per-card (`original|1:1|9:16`), edit title + auto hashtag, tải & copy 1 chạm, floating quick notes (`_cloudvideo_notes.json`), query-string routing (`window.CloudVideoRoute` + `popstate`).
+- `public/fb-scheduler.js` — Modal lên lịch từ thẻ video + toggle "Lên lịch FB luôn sau khi tải lên" trong tab Upload; nhớ page/link/spintax template theo folder (`localStorage`). Global: `window.CloudVideoFbScheduler` (export thêm helper spintax dùng chung với TikTok).
+- `public/comment-queue.js` — Nút "Hàng đợi" trên header + modal quản lý `_cloudvideo_comment_queue.json` (lọc `all|pending|nolink|done|failed`, sửa gắn link, hủy/xóa, quét ngay, lưu `CRON_SECRET` ở `localStorage`). Global: `window.CloudVideoCommentQueue`.
+- `public/cta-studio.js` — Nút "Banner CTA" trên header + nút "CTA" trên mỗi thẻ video; modal preview 9:16 Safe Zone với video thật, chỉnh text/màu/vị trí/kích thước/góc xoay/lật ngang GIF ngón tay, lưu `localStorage`. Global: `window.CloudVideoCtaStudio`.
+- `public/tiktok-scheduler.js` — Giao diện riêng "Lên lịch TikTok" (3 sub-tab: `bulk|api|history`), lên lịch trực tiếp bằng URL TikWM (bỏ qua upload Cloudinary), chọn nhiều khung giờ theo từng video, đồng bộ link ↔ danh sách video, auto-comment spintax giống `fb-scheduler.js`, cache localStorage + lưu `_cloudvideo_tiktok.json` trên Cloudinary (TTL 5 phút, so hash tránh ghi thừa), xóa lịch sử. Global: `window.CloudVideoTikTokScheduler`.
+- `public/privacy.html` — Trang chính sách quyền riêng tư cho Facebook App.
+- `README.md`, `PATCH_README.md` — Tài liệu cũ (`README.md` chưa cập nhật các module FB/CTA/Comment/TikTok).
+
+## Lưu trữ trên Cloudinary
+- Video lưu trong `<CLOUDINARY_ROOT_FOLDER>/<folderSlug>/` (mặc định root: `video-upload`).
+- Metadata video lưu trong `context` (dùng base64 cho field tiếng Việt/emoji để né lỗi Cloudinary 4-byte UTF-8): `caption`, `caption_b64`, `filename`, `filename_b64`, `posted`, `aspect_ratio`, `fb_reel_id`, `fb_pages`, `fb_pages_b64`, `scheduled_at`.
+- Ghi chú nhanh: raw JSON `<rootFolder>/_cloudvideo_notes.json`.
+- Hàng đợi auto-comment: raw JSON `<rootFolder>/_cloudvideo_comment_queue.json` (giữ item hoàn tất 30 ngày, retry tối đa 5 lần, tự bỏ qua nếu FB báo video đã xóa).
+- Cấu hình & lịch sử TikTok: raw JSON `<rootFolder>/_cloudvideo_tiktok.json` (giữ 200 item / 30 ngày).
+
+## Biến môi trường
+- **Bắt buộc (Cloudinary)**: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_UPLOAD_PRESET` (Unsigned, để trống ô Folder).
+- **Tùy chọn (Cloudinary)**: `CLOUDINARY_ROOT_FOLDER` (mặc định `video-upload`).
+- **Facebook Reels**: `FB_PAGES_JSON` (`[{"id","name","token"}]`) hoặc fallback 1 page `FB_PAGE_ID`, `FB_PAGE_ACCESS_TOKEN`, `FB_PAGE_NAME`; `FB_GRAPH_VERSION` (mặc định `v27.0`); `FB_CTA_HAND_PUBLIC_ID` (mặc định `1798231067826_uhwfv7`).
+- **Auto-comment**: `CRON_SECRET` (khuyến nghị).
+- **TikTok**: `TIKTOK_API_URL` (mặc định `https://www.tikwm.com/api/`).
+- **Hiện có trong `.env.local`** (không ghi giá trị): `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_UPLOAD_PRESET`, `CLOUDINARY_ROOT_FOLDER`, `CRON_SECRET`, `FB_PAGES_JSON`.
+
+## Quy ước & lưu ý khi sửa
+- **Zero build step**: không thêm bundler/framework trừ khi được yêu cầu. Sửa file `public/*.js` nhớ bump query `?v=` trong `public/index.html` để phá cache.
+- **Bảo toàn context Cloudinary**: `saveVideoContext` (`api/cloudinary.js`) và `persistScheduleToCloudinary` (`api/schedule-reel.js`) ghi đè `context` theo payload gửi lên — luôn truyền đủ field hiện có (`title`, `fileName`, `posted`, `ratio`, `fbReelId`, `fbPages`, `scheduledAt`) tránh mất metadata.
+- **Upload video**: luôn upload thẳng từ browser lên Cloudinary (hoặc để Cloudinary fetch remote URL) để không vượt limit 4.5MB của Vercel Serverless.
+- **Bảo mật**: không trả `CLOUDINARY_API_SECRET` hay FB Page token về client.
+- **Git hiện tại**: có thay đổi chưa commit của patch TikTok (`M dev.js`, `M public/index.html`, untracked `PATCH_README.md`, `api/tiktok-bulk.js`, `public/tiktok-scheduler.js`).
+
+## Lỗi / điểm lệch đã phát hiện (chưa sửa)
+1. **Upload flow mất `cta`**: `public/index.html` (`uploadToCloudinary`) không truyền `cta: schedCheck.cta` vào `scheduleAfterUpload(...)` (modal trong `fb-scheduler.js` có truyền).
+2. **`toggle_posted` trong `public/index.html`**: cập nhật số đếm filter `all/unposted/posted` nhưng bỏ sót `scheduled`.
+3. **`public/cta-studio.js`**: hardcode cloud name `deeesqyam` trong `getHandPreviewUrl()` thay vì lấy từ `/api/cloudinary?action=config`.
+4. **`api/cloudinary.js` & `api/tiktok-bulk.js`**: các endpoint mutate (`save_state`, CRUD Cloudinary) chưa có auth (chỉ `api/auto-comment.js` check `CRON_SECRET`, và mở tự do nếu biến trống).
+5. **Dead listener**: `.ratio-select-btn` trong `public/index.html` không còn element tương ứng.
+6. **Tham số thừa**: `makeThumbUrl(..., ratio)` (`api/cloudinary.js`) và `buildPreviewThumbUrl(..., vRatio)` (`public/index.html`) chỉ dùng 1 tham số.
+7. **`schedule-reel.js`**: radio chỉ hỗ trợ `9:16` / `original` — video có ratio `1:1` từ card sẽ bị ép sang `9:16` nếu không chọn `original`.
+8. **Rename folder**: chỉ lưu tên hiển thị ở `localStorage` (`prefs.folderNames`), không đồng bộ sang thiết bị khác.

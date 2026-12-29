@@ -213,6 +213,52 @@
               >
             </button>
           </div>
+          <div class="pt-4 border-t border-slate-100 space-y-1">
+            <div
+              class="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400"
+            >
+              Lên lịch TikTok
+            </div>
+            <button
+              id="ttNavBulkBtn"
+              data-tt-nav="bulk"
+              type="button"
+              onclick="
+                window.CloudVideoTikTokScheduler &&
+                  window.CloudVideoTikTokScheduler.showView('bulk')
+              "
+              class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition"
+            >
+              <i data-lucide="link-2" class="w-4 h-4"></i>
+              <span>Tải &amp; Lên lịch bulk</span>
+            </button>
+            <button
+              id="ttNavApiBtn"
+              data-tt-nav="api"
+              type="button"
+              onclick="
+                window.CloudVideoTikTokScheduler &&
+                  window.CloudVideoTikTokScheduler.showView('api')
+              "
+              class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition"
+            >
+              <i data-lucide="settings-2" class="w-4 h-4"></i>
+              <span>Cấu hình API</span>
+            </button>
+            <button
+              id="ttNavHistoryBtn"
+              data-tt-nav="history"
+              type="button"
+              onclick="
+                window.CloudVideoTikTokScheduler &&
+                  window.CloudVideoTikTokScheduler.showView('history')
+              "
+              class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition"
+            >
+              <i data-lucide="history" class="w-4 h-4"></i>
+              <span>Lịch sử tải TikTok</span>
+            </button>
+          </div>
         </div>
 
         <!-- Bottom Quick Info -->
@@ -239,6 +285,7 @@
         <div
           id="envWarningBanner"
           class="hidden mb-5 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm space-y-2"
+          data-main-view="true"
         >
           <div class="flex items-start gap-2.5 font-semibold">
             <i
@@ -312,6 +359,7 @@
         <div
           id="tabBar"
           class="hidden flex items-center gap-6 border-b border-slate-200 mb-6"
+          data-main-view="true"
         >
           <button
             id="tabUploadBtn"
@@ -338,6 +386,7 @@
         <section
           id="uploadView"
           class="hidden max-w-2xl mx-auto animate-fade-up"
+          data-main-view="true"
         >
           <div
             class="bg-white rounded-2xl border border-slate-200/90 card-shadow p-5 sm:p-7 space-y-5"
@@ -560,7 +609,7 @@
         </section>
 
         <!-- VIEW 2: SAVED CARDS -->
-        <section id="savedView" class="animate-fade-up">
+        <section id="savedView" class="animate-fade-up" data-main-view="true">
           <!-- Filter & Download Aspect Ratio Bar -->
           <div
             id="postedFilterBar"
@@ -634,6 +683,11 @@
             </button>
           </div>
         </section>
+
+        <div
+          id="tiktokSchedulerView"
+          class="hidden flex-1 p-4 md:p-6 bg-slate-50/70 min-h-screen"
+        ></div>
       </main>
     </div>
 
@@ -1048,12 +1102,76 @@
           uploadPreset: "",
           rootFolder: "video-upload",
         };
+        function readRoute() {
+          const p = new URLSearchParams(location.search);
+          return {
+            view: p.get("view") === "tiktok" ? "tiktok" : "library",
+            folder: p.get("folder") || "all",
+            tab: p.get("tab") === "upload" ? "upload" : "saved",
+            filter: ["all", "unposted", "scheduled", "posted"].includes(
+              p.get("filter"),
+            )
+              ? p.get("filter")
+              : "all",
+            sub: ["bulk", "api", "history"].includes(p.get("sub"))
+              ? p.get("sub")
+              : "bulk",
+          };
+        }
+
+        function syncRoute(patch = {}, { replace = false } = {}) {
+          const next = { ...readRoute(), ...patch };
+          const p = new URLSearchParams();
+          if (next.view === "tiktok") {
+            p.set("view", "tiktok");
+            if (next.sub && next.sub !== "bulk") p.set("sub", next.sub);
+          } else {
+            if (next.folder && next.folder !== "all")
+              p.set("folder", next.folder);
+            if (next.folder !== "all" && next.tab === "upload")
+              p.set("tab", "upload");
+            if (next.filter && next.filter !== "all")
+              p.set("filter", next.filter);
+          }
+          const url = p.toString()
+            ? `${location.pathname}?${p.toString()}`
+            : location.pathname;
+          if (url === `${location.pathname}${location.search}`) return;
+          history[replace ? "replaceState" : "pushState"](null, "", url);
+        }
+
+        window.CloudVideoRoute = { read: readRoute, sync: syncRoute };
+
+        const initRoute = readRoute();
+        let initialRouteApplied = false;
+        let applyingPopstate = false;
+
         let folders = [];
         let videos = [];
-        let activeScope = "all";
-        let activeTab = "saved";
+        let activeScope = initRoute.folder;
+        let activeTab = initRoute.folder !== "all" ? initRoute.tab : "saved";
         let searchQuery = "";
-        let postedFilter = "all"; // 'all' | 'unposted' | 'posted'
+        let postedFilter = initRoute.filter; // 'all' | 'unposted' | 'scheduled' | 'posted'
+
+        function syncRouteFromState(opts) {
+          if (!initialRouteApplied || applyingPopstate) return;
+          if (
+            window.CloudVideoTikTokScheduler &&
+            window.CloudVideoTikTokScheduler.isActive &&
+            window.CloudVideoTikTokScheduler.isActive()
+          ) {
+            return;
+          }
+          syncRoute(
+            {
+              view: "library",
+              folder: activeScope,
+              tab: activeScope !== "all" ? activeTab : "saved",
+              filter: postedFilter,
+            },
+            opts,
+          );
+        }
         let isSyncing = false;
         let selectedFile = null;
         let selectedPreviewUrl = "";
@@ -1284,6 +1402,17 @@
               !folders.some((f) => f.id === activeScope)
             ) {
               activeScope = folders[0]?.id || "all";
+              if (initRoute.view !== "tiktok") {
+                syncRoute(
+                  {
+                    view: "library",
+                    folder: activeScope,
+                    tab: activeScope !== "all" ? activeTab : "saved",
+                    filter: postedFilter,
+                  },
+                  { replace: true },
+                );
+              }
             }
             const timeStr = new Date().toLocaleTimeString("vi-VN", {
               hour: "2-digit",
@@ -1330,6 +1459,7 @@
           renderHashtagControls();
           renderViews();
           renderVideoGrid();
+          syncRouteFromState();
           if (
             window.CloudVideoFbScheduler &&
             window.CloudVideoFbScheduler.refreshUploadPagesForFolder
@@ -1416,6 +1546,9 @@
 
           list.querySelectorAll(".folder-nav-btn").forEach((btn) => {
             btn.addEventListener("click", () => {
+              if (window.CloudVideoTikTokScheduler) {
+                window.CloudVideoTikTokScheduler.hideView({ skipRoute: true });
+              }
               activeScope = btn.getAttribute("data-folder-id");
               activePlayingVideoId = null;
               closeMobileSidebar();
@@ -1502,6 +1635,21 @@
         }
 
         function renderViews() {
+          const ttActive = Boolean(
+            window.CloudVideoTikTokScheduler &&
+            window.CloudVideoTikTokScheduler.isActive &&
+            window.CloudVideoTikTokScheduler.isActive(),
+          );
+          const ttView = document.getElementById("tiktokSchedulerView");
+          if (ttView) ttView.classList.toggle("hidden", !ttActive);
+
+          document.querySelectorAll("[data-main-view]").forEach((el) => {
+            if (ttActive) {
+              el.classList.add("hidden");
+            }
+          });
+          if (ttActive) return;
+
           document
             .getElementById("uploadView")
             .classList.toggle(
@@ -2252,6 +2400,9 @@
         document
           .getElementById("allVideosNavBtn")
           .addEventListener("click", () => {
+            if (window.CloudVideoTikTokScheduler) {
+              window.CloudVideoTikTokScheduler.hideView({ skipRoute: true });
+            }
             activeScope = "all";
             activePlayingVideoId = null;
             closeMobileSidebar();
@@ -2280,6 +2431,7 @@
             postedFilter = btn.getAttribute("data-posted-filter");
             activePlayingVideoId = null;
             renderVideoGrid();
+            syncRouteFromState();
             if (window.lucide) lucide.createIcons();
           });
         });
@@ -3006,6 +3158,36 @@
         // Start
         renderNotesUI();
         initAndSync();
+        window.addEventListener("popstate", () => {
+          applyingPopstate = true;
+          try {
+            const r = readRoute();
+            if (
+              r.view === "tiktok" &&
+              window.CloudVideoTikTokScheduler &&
+              window.CloudVideoTikTokScheduler.showView
+            ) {
+              window.CloudVideoTikTokScheduler.showView(r.sub, {
+                skipRoute: true,
+              });
+              return;
+            }
+            if (
+              window.CloudVideoTikTokScheduler &&
+              window.CloudVideoTikTokScheduler.hideView
+            ) {
+              window.CloudVideoTikTokScheduler.hideView({ skipRoute: true });
+            }
+            activeScope = r.folder;
+            activeTab = r.folder !== "all" ? r.tab : "saved";
+            postedFilter = r.filter;
+            activePlayingVideoId = null;
+            closeMobileSidebar();
+            renderAll();
+          } finally {
+            applyingPopstate = false;
+          }
+        });
         window.addEventListener("DOMContentLoaded", () => {
           if (
             window.CloudVideoFbScheduler &&
@@ -3015,10 +3197,21 @@
               getActiveFolderId: () => activeScope,
             });
           }
+          if (
+            initRoute.view === "tiktok" &&
+            window.CloudVideoTikTokScheduler &&
+            window.CloudVideoTikTokScheduler.showView
+          ) {
+            window.CloudVideoTikTokScheduler.showView(initRoute.sub, {
+              skipRoute: true,
+            });
+          }
+          initialRouteApplied = true;
         });
       })();
     </script>
-    <script src="/fb-scheduler.js?v=13" defer></script>
+    <script src="/tiktok-scheduler.js?v=14" defer></script>
+    <script src="/fb-scheduler.js?v=14" defer></script>
     <script src="/comment-queue.js?v=5" defer></script>
     <script src="/cta-studio.js?v=5" defer></script>
   </body>

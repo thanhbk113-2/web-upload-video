@@ -144,10 +144,23 @@ function buildCtaOverlayTransforms(cta, ratio) {
   return segs.join('');
 }
 
-function buildReelUrl(cloudinaryUrl, ratio, cta) {
-  const raw = String(cloudinaryUrl || '').trim();
-  if (!raw.startsWith('https://res.cloudinary.com/') || !raw.includes('/video/upload/')) {
-    throw new Error('URL video Cloudinary không hợp lệ.');
+function isCloudinaryVideoUrl(url) {
+  return url.startsWith('https://res.cloudinary.com/') && url.includes('/video/upload/');
+}
+
+function buildReelUrl(videoUrl, ratio, cta) {
+  const raw = String(videoUrl || '').trim();
+  if (!isCloudinaryVideoUrl(raw)) {
+    let parsed;
+    try {
+      parsed = new URL(raw);
+    } catch {
+      throw new Error('URL video không hợp lệ.');
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      throw new Error('URL video phải là liên kết http/https.');
+    }
+    return parsed.href;
   }
 
   // Tuyệt đối loại bỏ fl_attachment nếu lỡ truyền nhầm URL tải về
@@ -399,13 +412,13 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({ error: 'Dữ liệu JSON không hợp lệ.' });
   }
 
-  const cloudinaryUrl = String(body.cloudinaryUrl || '').trim();
+  const cloudinaryUrl = String(body.cloudinaryUrl || body.videoUrl || '').trim();
   const description = String(body.description || '').trim();
   const ratio = body.ratio === 'original' ? 'original' : '9:16';
   const scheduledUnixTime = Math.floor(Number(body.scheduledUnixTime));
 
   if (!cloudinaryUrl) {
-    return res.status(400).json({ error: 'Thiếu cloudinaryUrl.' });
+    return res.status(400).json({ error: 'Thiếu URL video (cloudinaryUrl hoặc videoUrl).' });
   }
   if (!Number.isFinite(scheduledUnixTime) || scheduledUnixTime <= 0) {
     return res.status(400).json({ error: 'Thời gian lên lịch không hợp lệ.' });
@@ -438,10 +451,12 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    // Bước A & B: Tạo URL 9:16 & chờ Cloudinary render CHỈ 1 LẦN cho tất cả các Page
+    // Bước A & B: Tạo URL 9:16 & chờ Cloudinary render CHỈ khi dùng video Cloudinary
     const cta = body.cta && typeof body.cta === 'object' ? body.cta : null;
     const reelUrl = buildReelUrl(cloudinaryUrl, ratio, cta);
-    await waitForCloudinaryReady(reelUrl);
+    if (isCloudinaryVideoUrl(reelUrl)) {
+      await waitForCloudinaryReady(reelUrl);
+    }
 
     // Bước C: Lên lịch lần lượt từng Page đã chọn
     const results = [];
@@ -534,8 +549,8 @@ module.exports = async function handler(req, res) {
       try {
         const rawFileName = String(body.fileName || '').trim();
         const rawTitle = String(body.title || description || '').trim();
-        let thumbUrl = '';
-        if (cloudinaryUrl.includes('/video/upload/')) {
+        let thumbUrl = String(body.thumbUrl || '').trim();
+        if (!thumbUrl && cloudinaryUrl.includes('/video/upload/')) {
           thumbUrl = cloudinaryUrl
             .replace('/video/upload/', '/video/upload/c_fill,w_120,h_120,q_auto,f_auto,so_1/')
             .replace(/\.(mp4|mov|webm|m4v|avi)(\?.*)?$/i, '.jpg');
