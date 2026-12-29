@@ -498,13 +498,6 @@
                     Xóa
                   </button>
                   <button
-                    id="cleanTitleBtn"
-                    type="button"
-                    class="text-xs text-slate-500 hover:text-blue-600 font-medium transition hidden"
-                  >
-                    Bỏ dấu _ / -
-                  </button>
-                  <button
                     id="resetTitleFromFileBtn"
                     type="button"
                     class="text-xs text-blue-600 hover:text-blue-700 font-medium transition hidden"
@@ -1899,6 +1892,15 @@
                     <button data-delete-id="${escapeHtml(v.id)}" class="delete-video-btn p-1.5 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition" title="Xóa khỏi Cloudinary"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                   </div>
                 </div>
+                ${
+                  v.scheduledAt && !v.posted && window.CloudVideoFbScheduler
+                    ? `<div class="video-schedule-strip mt-2.5 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 border border-indigo-100 text-[11px] text-indigo-700 min-w-0">
+                         <i data-lucide="calendar-clock" class="w-3.5 h-3.5 shrink-0"></i>
+                         <span class="font-semibold shrink-0">${window.CloudVideoFbScheduler.formatBadge(v.scheduledAt)}</span>
+                         ${v.fbPages ? `<span class="text-indigo-400 shrink-0">•</span><span class="truncate text-indigo-600 font-medium" title="${escapeHtml(v.fbPages)}">${escapeHtml(v.fbPages)}</span>` : ""}
+                       </div>`
+                    : ""
+                }
               </div>
 
               <div class="caption-bubble rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5">
@@ -1991,6 +1993,10 @@
                 }`;
                 btn.innerHTML = `<i data-lucide="${v.posted ? "check-circle-2" : "circle"}" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">${v.posted ? "Đã đăng" : "Chưa đăng"}</span>`;
                 if (window.lucide) lucide.createIcons({ nodes: [btn] });
+                btn
+                  .closest(".video-card-box")
+                  ?.querySelector(".video-schedule-strip")
+                  ?.classList.toggle("hidden", v.posted);
                 // Update filter counts cleanly without interrupting playing video
                 const scopeV = videos.filter(
                   (item) =>
@@ -2080,13 +2086,8 @@
                     target.fbPages = fbPages || target.fbPages || "";
                     target.scheduledAt = scheduledAt;
                   }
-                  btn.className =
-                    "fb-schedule-btn inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-semibold transition border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100";
-                  btn.title = fbPages
-                    ? "Đã lên lịch: " + fbPages
-                    : "Đã lên lịch Facebook Reels";
-                  btn.innerHTML = `<i data-lucide="calendar-clock" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Đã hẹn ${window.CloudVideoFbScheduler.formatBadge(scheduledAt)}</span>`;
-                  if (window.lucide) lucide.createIcons({ nodes: [btn] });
+                  renderVideoGrid();
+                  if (window.lucide) lucide.createIcons({ nodes: [grid] });
                   const pageSuffix = fbPages ? ` (${fbPages})` : "";
                   showToast(
                     warning ||
@@ -2199,7 +2200,6 @@
           document
             .getElementById("resetTitleFromFileBtn")
             .classList.remove("hidden");
-          document.getElementById("cleanTitleBtn").classList.remove("hidden");
           renderHashtagControls();
         }
 
@@ -2217,7 +2217,6 @@
           document
             .getElementById("resetTitleFromFileBtn")
             .classList.add("hidden");
-          document.getElementById("cleanTitleBtn").classList.add("hidden");
           document.getElementById("titleInput").value = "";
           renderHashtagControls();
           hideUploadError();
@@ -2541,12 +2540,10 @@
                 throw new Error("no-api");
               const clip = await navigator.clipboard.readText();
               if (!clip || !clip.trim()) {
-                el.focus();
                 return showToast("Clipboard đang trống.", "error");
               }
               el.value = clip.trim();
               renderHashtagControls();
-              el.focus();
               showToast("Đã dán tiêu đề từ clipboard!");
             } catch {
               el.focus();
@@ -2573,16 +2570,6 @@
               );
               renderHashtagControls();
             }
-          });
-        document
-          .getElementById("cleanTitleBtn")
-          .addEventListener("click", () => {
-            const el = document.getElementById("titleInput");
-            el.value = el.value
-              .replace(/[_-]+/g, " ")
-              .replace(/\s+/g, " ")
-              .trim();
-            renderHashtagControls();
           });
         document
           .getElementById("titleInput")
