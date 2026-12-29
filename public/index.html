@@ -154,7 +154,7 @@
         </button>
         <div
           id="statusPill"
-          class="flex items-center gap-1.5 p-2 sm:px-2.5 sm:py-2 rounded-xl text-xs font-medium border border-slate-200 bg-slate-50 text-slate-600 shrink-0"
+          class="hidden sm:flex items-center gap-1.5 p-2 sm:px-2.5 sm:py-2 rounded-xl text-xs font-medium border border-slate-200 bg-slate-50 text-slate-600 shrink-0"
           title="Trạng thái kết nối Cloudinary"
         >
           <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
@@ -943,14 +943,14 @@
     <!-- Toast -->
     <div
       id="toast"
-      class="hidden fixed bottom-5 left-5 z-[60] px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg flex items-center gap-2 animate-fade-up"
+      class="hidden fixed bottom-20 left-4 right-4 sm:bottom-5 sm:left-5 sm:right-auto sm:max-w-sm z-[60] px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg flex items-center gap-2 animate-fade-up"
     >
       <i
         id="toastIcon"
         data-lucide="check-circle-2"
-        class="w-4 h-4 text-emerald-400"
+        class="w-4 h-4 text-emerald-400 shrink-0"
       ></i>
-      <span id="toastText"></span>
+      <span id="toastText" class="min-w-0 break-words"></span>
     </div>
 
     <!-- FLOATING QUICK COPY NOTES POPUP -->
@@ -1427,7 +1427,7 @@
           const text = document.getElementById("statusText");
           text.textContent = label;
           dot.className = `w-2 h-2 rounded-full ${ok ? "bg-emerald-500" : "bg-amber-500"}`;
-          pill.className = `flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border ${
+          pill.className = `hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border ${
             ok
               ? "border-emerald-200 bg-emerald-50 text-emerald-800"
               : "border-amber-200 bg-amber-50 text-amber-800"
@@ -1853,7 +1853,7 @@
                   ${ratioPillHtml}
                   ${playerInner}
                 </div>
-                <div class="mt-3 flex items-center justify-between gap-3">
+                <div class="mt-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
                   <div class="flex items-center gap-2.5 min-w-0">
                     <div class="w-10 h-10 rounded-xl bg-violet-500 text-white flex items-center justify-center shrink-0">
                       <i data-lucide="play" class="w-4 h-4 fill-current ml-0.5"></i>
@@ -1866,7 +1866,7 @@
                       </div>
                     </div>
                   </div>
-                  <div class="flex items-center gap-1 shrink-0">
+                  <div class="flex items-center gap-1.5 sm:gap-1 w-full sm:w-auto sm:shrink-0 pt-2 sm:pt-0 border-t border-slate-100 sm:border-t-0">
                     <button
                       type="button"
                       data-toggle-posted-id="${escapeHtml(v.id)}"
@@ -1882,23 +1882,35 @@
                     </button>
                     ${v.url ? `<button type="button" data-dlcopy-id="${escapeHtml(v.id)}" class="dlcopy-video-btn inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-semibold transition" title="Copy tiêu đề & tải video trong 1 chạm"><i data-lucide="download" class="w-3.5 h-3.5"></i><span class="dlcopy-label hidden sm:inline">${getDlButtonLabel()}</span></button>` : ""}
                     ${v.url ? `<button type="button" data-fb-schedule-id="${escapeHtml(v.id)}" class="fb-schedule-btn inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-semibold transition ${v.scheduledAt && !v.posted ? "border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100" : "border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50"}" title="${v.scheduledAt && !v.posted ? escapeHtml("Đã lên lịch" + (v.fbPages ? ": " + v.fbPages : " Facebook Reels")) : "Lên lịch đăng Facebook Reels"}"><i data-lucide="calendar-clock" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">${v.scheduledAt && !v.posted && window.CloudVideoFbScheduler ? "Đã hẹn " + window.CloudVideoFbScheduler.formatBadge(v.scheduledAt) : "Lên lịch FB"}</span></button>` : ""}
-                    <button data-delete-id="${escapeHtml(v.id)}" class="delete-video-btn p-1.5 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition" title="Xóa khỏi Cloudinary"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    <button data-delete-id="${escapeHtml(v.id)}" class="delete-video-btn ml-auto sm:ml-1.5 p-1.5 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition" title="Xóa khỏi Cloudinary"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                   </div>
                 </div>
-                ${
-                  v.scheduledAt && !v.posted && window.CloudVideoFbScheduler
-                    ? `<div class="video-schedule-strip mt-2.5 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 border border-indigo-100 text-[11px] text-indigo-700 min-w-0">
+                ${(() => {
+                  if (!v.scheduledAt || v.posted || !window.CloudVideoFbScheduler)
+                    return "";
+                  const cmtStatus =
+                    window.CloudVideoCommentQueue &&
+                    typeof window.CloudVideoCommentQueue.getStatusForVideo ===
+                      "function"
+                      ? window.CloudVideoCommentQueue.getStatusForVideo(
+                          v.fbReelId,
+                        )
+                      : null;
+                  const cmtPillHtml = cmtStatus
+                    ? `<span class="ml-auto inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-[10px] font-semibold shrink-0 ${cmtStatus.cls}"><span class="w-1.5 h-1.5 rounded-full ${cmtStatus.dot}"></span>${escapeHtml(cmtStatus.label)}</span>`
+                    : "";
+                  return `<div class="video-schedule-strip mt-2.5 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 border border-indigo-100 text-[11px] text-indigo-700 min-w-0">
                          <i data-lucide="calendar-clock" class="w-3.5 h-3.5 shrink-0"></i>
                          <span class="font-semibold shrink-0">${window.CloudVideoFbScheduler.formatBadge(v.scheduledAt)}</span>
                          ${v.fbPages ? `<span class="text-indigo-400 shrink-0">•</span><span class="truncate text-indigo-600 font-medium" title="${escapeHtml(v.fbPages)}">${escapeHtml(v.fbPages)}</span>` : ""}
-                       </div>`
-                    : ""
-                }
+                         ${cmtPillHtml}
+                       </div>`;
+                })()}
               </div>
 
-              <div class="caption-bubble rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+              <div class="caption-bubble rounded-2xl px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-2.5">
                 <p class="text-sm text-slate-800 leading-snug flex-1 min-w-0 break-words">${escapeHtml(v.title)}</p>
-                <div class="flex items-center gap-1.5 shrink-0">
+                <div class="flex items-center justify-end gap-1.5 shrink-0">
                   <button data-edit-id="${escapeHtml(v.id)}" class="edit-title-btn p-1.5 rounded-lg text-slate-500 hover:text-blue-700 hover:bg-white/70 transition" title="Sửa tiêu đề"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
                   <button data-copy-id="${escapeHtml(v.id)}" class="copy-title-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${isCopied ? "bg-emerald-500 text-white border-emerald-500" : "bg-white text-slate-700 border-slate-200/90 hover:border-blue-300 hover:text-blue-700"}">
                     <i data-lucide="${isCopied ? "check" : "copy"}" class="w-3.5 h-3.5"></i>
@@ -2346,6 +2358,7 @@
                       scheduledUnixTime: schedCheck.scheduledUnixTime,
                       ratio: schedCheck.ratio,
                       firstComment: schedCheck.firstComment || "",
+                      cta: schedCheck.cta || null,
                       deleteFromCloudinaryAfter:
                         schedCheck.deleteFromCloudinaryAfter,
                     });
@@ -3171,6 +3184,13 @@
 
         // Start
         renderNotesUI();
+        window.addEventListener("cloudvideo:comment-queue-updated", () => {
+          if (activeTab === "saved" && !activePlayingVideoId) {
+            renderVideoGrid();
+            const g = document.getElementById("videoGrid");
+            if (g && window.lucide) lucide.createIcons({ nodes: [g] });
+          }
+        });
         initAndSync();
         window.addEventListener("popstate", () => {
           applyingPopstate = true;
@@ -3226,7 +3246,7 @@
     </script>
     <script src="/tiktok-scheduler.js?v=15" defer></script>
     <script src="/fb-scheduler.js?v=15" defer></script>
-    <script src="/comment-queue.js?v=8" defer></script>
-    <script src="/cta-studio.js?v=5" defer></script>
+    <script src="/comment-queue.js?v=9" defer></script>
+    <script src="/cta-studio.js?v=6" defer></script>
   </body>
 </html>

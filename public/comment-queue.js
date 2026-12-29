@@ -100,18 +100,76 @@
   }
 
   function updateTriggerBadge() {
-    if (!triggerBtnEl) return;
-    const badge = triggerBtnEl.querySelector(".cq-badge");
-    const pending = queueItems.filter(
-      (i) => !i.commented && !i.failedPermanent,
-    ).length;
-    if (!badge) return;
-    if (pending > 0) {
-      badge.textContent = pending > 99 ? "99+" : String(pending);
-      badge.classList.remove("hidden");
-    } else {
-      badge.classList.add("hidden");
+    if (triggerBtnEl) {
+      const badge = triggerBtnEl.querySelector(".cq-badge");
+      const pending = queueItems.filter(
+        (i) => !i.commented && !i.failedPermanent,
+      ).length;
+      if (badge) {
+        if (pending > 0) {
+          badge.textContent = pending > 99 ? "99+" : String(pending);
+          badge.classList.remove("hidden");
+        } else {
+          badge.classList.add("hidden");
+        }
+      }
     }
+    window.dispatchEvent(new CustomEvent("cloudvideo:comment-queue-updated"));
+  }
+
+  function getStatusForVideo(fbReelId) {
+    const ids = String(fbReelId || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!ids.length || !queueItems.length) return null;
+    const matched = queueItems.filter((i) => ids.includes(String(i.videoId)));
+    if (!matched.length) return null;
+    if (matched.some((i) => !i.commented && i.failedPermanent)) {
+      return {
+        key: "failed",
+        label: "CMT lỗi",
+        cls: "bg-rose-100 text-rose-700 border-rose-200",
+        dot: "bg-rose-500",
+      };
+    }
+    if (matched.some(isMissingLink)) {
+      return {
+        key: "nolink",
+        label: "Thiếu link",
+        cls: "bg-orange-100 text-orange-800 border-orange-200",
+        dot: "bg-orange-500",
+      };
+    }
+    if (matched.some((i) => !i.commented)) {
+      return {
+        key: "pending",
+        label: "Chờ CMT",
+        cls: "bg-amber-100 text-amber-800 border-amber-200",
+        dot: "bg-amber-500",
+      };
+    }
+    return {
+      key: "done",
+      label: "Đã CMT",
+      cls: "bg-emerald-100 text-emerald-700 border-emerald-200",
+      dot: "bg-emerald-500",
+    };
+  }
+
+  async function prefetchQueueSilent() {
+    if (!getSecret()) return;
+    try {
+      const res = await fetch(buildUrl({ action: "list" }), {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => ({}));
+      if (Array.isArray(data.items)) {
+        queueItems = data.items;
+        updateTriggerBadge();
+      }
+    } catch {}
   }
 
   function setStatus(msg, type) {
@@ -838,6 +896,9 @@
     triggerBtnEl = btn;
   }
 
-  window.addEventListener("DOMContentLoaded", injectHeaderButton);
-  window.CloudVideoCommentQueue = { open, close };
+  window.addEventListener("DOMContentLoaded", () => {
+    injectHeaderButton();
+    prefetchQueueSilent();
+  });
+  window.CloudVideoCommentQueue = { open, close, getStatusForVideo };
 })();

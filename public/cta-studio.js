@@ -557,7 +557,7 @@
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.id = 'openCtaStudioBtn';
-    btn.className = 'relative inline-flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-xl border border-slate-200 bg-white hover:bg-orange-50 hover:border-orange-300 text-slate-700 hover:text-orange-700 text-xs sm:text-sm font-medium transition shrink-0';
+    btn.className = 'relative hidden sm:inline-flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-xl border border-slate-200 bg-white hover:bg-orange-50 hover:border-orange-300 text-slate-700 hover:text-orange-700 text-xs sm:text-sm font-medium transition shrink-0';
     btn.title = 'Tự chỉnh Banner CTA & Ngón tay click động';
     btn.innerHTML = `
       <svg class="w-4 h-4 text-orange-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
