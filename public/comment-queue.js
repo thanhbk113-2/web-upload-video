@@ -265,12 +265,11 @@
       (i) => activePageFilter === "all" || getPageKey(i) === activePageFilter,
     );
 
-    // Tab Đang chờ / Thiếu link: bài sắp đăng gần nhất lên đầu
-    const ascSort = activeFilter === "pending" || activeFilter === "nolink";
+    // Sắp xếp giờ tăng dần (nhỏ đến lớn) cho tất cả các tab
     filtered.sort((a, b) => {
       const ta = Number(a.scheduledAt || a.createdAt || 0);
       const tb = Number(b.scheduledAt || b.createdAt || 0);
-      return ascSort ? ta - tb : tb - ta;
+      return ta - tb;
     });
 
     const body = modalEl.querySelector("#cqListBody");
