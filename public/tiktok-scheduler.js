@@ -1091,18 +1091,36 @@
       const clearBtn = document.getElementById("ttClearUrlsBtn");
       const customTagInput = document.getElementById("ttCustomHashtags");
 
+      function splitUrlLines(raw) {
+        return String(raw || "")
+          .replace(/(https?:\/\/)/gi, "\n$1")
+          .split(/\r?\n/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
+
+      function normalizeGluedUrls(raw) {
+        const str = String(raw || "");
+        const lines = str.split(/\r?\n/);
+        let changed = false;
+        const out = [];
+        for (const line of lines) {
+          const matches = line.match(/https?:\/\//gi);
+          if (matches && matches.length > 1) {
+            changed = true;
+            out.push(...splitUrlLines(line));
+          } else {
+            out.push(line);
+          }
+        }
+        return changed ? out.join("\n") + "\n" : str;
+      }
+
       function appendLinkWithSmartNewline(incomingText) {
         if (!urlsEl) return;
-        const incomingLines = String(incomingText || "")
-          .replace(/(https?:\/\/)/g, "\n$1")
-          .split(/\r?\n/)
-          .map((s) => s.trim())
-          .filter(Boolean);
+        const incomingLines = splitUrlLines(incomingText);
         if (!incomingLines.length) return;
-        const existingLines = String(urlsEl.value || "")
-          .split(/\r?\n/)
-          .map((s) => s.trim())
-          .filter(Boolean);
+        const existingLines = splitUrlLines(urlsEl.value);
         const setExisting = new Set(existingLines);
         const merged = [...existingLines];
         for (const line of incomingLines) {
@@ -1118,10 +1136,17 @@
 
       if (urlsEl) {
         urlsEl.addEventListener("input", () => {
-          saveUrls(urlsEl.value);
+          const next = normalizeGluedUrls(urlsEl.value);
+          if (next !== urlsEl.value) {
+            urlsEl.value = next;
+            urlsEl.selectionStart = urlsEl.selectionEnd = next.length;
+          }
+          saveUrls(next);
         });
         urlsEl.addEventListener("paste", (e) => {
-          const text = e.clipboardData?.getData("text/plain");
+          const text =
+            e.clipboardData?.getData("text/plain") ||
+            e.clipboardData?.getData("text");
           if (!text) return;
           e.preventDefault();
           appendLinkWithSmartNewline(text);
@@ -1191,14 +1216,7 @@
       resolveBtn.addEventListener("click", async () => {
         const currentRaw = document.getElementById("ttUrlsInput")?.value ?? state.urlsText;
         saveUrls(currentRaw);
-        const allUrls = Array.from(
-          new Set(
-            String(currentRaw || "")
-              .split(/\r?\n/)
-              .map((s) => s.trim())
-              .filter(Boolean),
-          ),
-        );
+        const allUrls = Array.from(new Set(splitUrlLines(currentRaw)));
         if (!allUrls.length) {
           setNotice("Vui lòng nhập ít nhất 1 link TikTok.", "error");
           return render();
