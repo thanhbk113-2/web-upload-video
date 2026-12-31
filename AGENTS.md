@@ -44,6 +44,7 @@ App quản lý/đồng bộ video theo thư mục trên Cloudinary và lên lị
 - **Bảo toàn context Cloudinary**: `saveVideoContext` (`api/cloudinary.js`) và `persistScheduleToCloudinary` (`api/schedule-reel.js`) ghi đè `context` theo payload gửi lên — luôn truyền đủ field hiện có (`title`, `fileName`, `posted`, `ratio`, `fbReelId`, `fbPages`, `scheduledAt`) tránh mất metadata.
 - **Upload video**: luôn upload thẳng từ browser lên Cloudinary (hoặc để Cloudinary fetch remote URL) để không vượt limit 4.5MB của Vercel Serverless.
 - **Bảo mật**: không trả `CLOUDINARY_API_SECRET` hay FB Page token về client.
+- **Bắt buộc sau mỗi thay đổi code**: luôn cập nhật `AGENTS.md` (cấu trúc, `?v=`, `Git hiện tại`, danh sách lỗi), cập nhật `README.md` (khi đổi tính năng/cách dùng/env nhìn thấy bởi người dùng), và luôn gợi ý sẵn tên commit trong phản hồi.
 - **Git hiện tại**: thay đổi chưa commit gồm `api/cloudinary.js`, `public/index.html` (xóa nút đánh dấu Đã đăng/Chưa đăng, xóa endpoint `toggle_posted`, đổi tab lọc `Chưa đăng` thành `Chưa lên lịch`).
 
 ## Lỗi / điểm lệch đã phát hiện (chưa sửa)
