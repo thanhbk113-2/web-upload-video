@@ -616,11 +616,6 @@
               ></button>
               <button
                 type="button"
-                data-posted-filter="unposted"
-                class="posted-filter-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition"
-              ></button>
-              <button
-                type="button"
                 data-posted-filter="scheduled"
                 class="posted-filter-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition"
               ></button>
@@ -1101,9 +1096,7 @@
             view: p.get("view") === "tiktok" ? "tiktok" : "library",
             folder: p.get("folder") || "all",
             tab: p.get("tab") === "upload" ? "upload" : "saved",
-            filter: ["all", "unposted", "scheduled", "posted"].includes(
-              p.get("filter"),
-            )
+            filter: ["all", "scheduled", "posted"].includes(p.get("filter"))
               ? p.get("filter")
               : "all",
             sub: ["bulk", "api", "history"].includes(p.get("sub"))
@@ -1144,7 +1137,7 @@
         let activeScope = initRoute.folder;
         let activeTab = initRoute.folder !== "all" ? initRoute.tab : "saved";
         let searchQuery = "";
-        let postedFilter = initRoute.filter; // 'all' | 'unposted' | 'scheduled' | 'posted'
+        let postedFilter = initRoute.filter; // 'all' | 'scheduled' | 'posted'
 
         function syncRouteFromState(opts) {
           if (!initialRouteApplied || applyingPopstate) return;
@@ -1714,17 +1707,12 @@
 
           const postedCount = scopeVideos.filter((v) => v.posted).length;
           const scheduledCount = scopeVideos.filter(isSchedItem).length;
-          const unpostedCount = scopeVideos.filter(
-            (v) => !v.posted && !isSchedItem(v),
-          ).length;
 
           document.querySelectorAll(".posted-filter-btn").forEach((btn) => {
             const mode = btn.getAttribute("data-posted-filter");
             const active = postedFilter === mode;
             if (mode === "all")
               btn.textContent = `Tất cả (${scopeVideos.length})`;
-            if (mode === "unposted")
-              btn.textContent = `Chưa đăng (${unpostedCount})`;
             if (mode === "scheduled")
               btn.textContent = `Đã lên lịch (${scheduledCount})`;
             if (mode === "posted") btn.textContent = `Đã đăng (${postedCount})`;
@@ -1747,8 +1735,6 @@
           const filtered = scopeVideos.filter((v) => {
             if (postedFilter === "posted" && !v.posted) return false;
             if (postedFilter === "scheduled" && !isSchedItem(v)) return false;
-            if (postedFilter === "unposted" && (v.posted || isSchedItem(v)))
-              return false;
             if (!q) return true;
             return (
               (v.title || "").toLowerCase().includes(q) ||
@@ -1876,19 +1862,6 @@
                     </div>
                   </div>
                   <div class="flex items-center gap-1.5 sm:gap-1 w-full sm:w-auto sm:shrink-0 pt-2 sm:pt-0 border-t border-slate-100 sm:border-t-0">
-                    <button
-                      type="button"
-                      data-toggle-posted-id="${escapeHtml(v.id)}"
-                      class="toggle-posted-btn inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition ${
-                        v.posted
-                          ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
-                          : "bg-white text-slate-500 border-slate-200 hover:border-emerald-300 hover:text-emerald-700"
-                      }"
-                      title="Đánh dấu đã đăng / chưa đăng (đồng bộ Cloudinary)"
-                    >
-                      <i data-lucide="${v.posted ? "check-circle-2" : "circle"}" class="w-3.5 h-3.5"></i>
-                      <span class="hidden sm:inline">${v.posted ? "Đã đăng" : "Chưa đăng"}</span>
-                    </button>
                     ${v.url ? `<button type="button" data-dlcopy-id="${escapeHtml(v.id)}" class="dlcopy-video-btn inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-semibold transition" title="Copy tiêu đề & tải video trong 1 chạm"><i data-lucide="download" class="w-3.5 h-3.5"></i><span class="dlcopy-label hidden sm:inline">${getDlButtonLabel()}</span></button>` : ""}
                     ${v.url ? `<button type="button" data-fb-schedule-id="${escapeHtml(v.id)}" class="fb-schedule-btn inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-semibold transition ${v.scheduledAt && !v.posted ? "border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100" : "border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50"}" title="${v.scheduledAt && !v.posted ? escapeHtml("Đã lên lịch" + (v.fbPages ? ": " + v.fbPages : " Facebook Reels")) : "Lên lịch đăng Facebook Reels"}"><i data-lucide="calendar-clock" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">${v.scheduledAt && !v.posted && window.CloudVideoFbScheduler ? "Đã hẹn " + window.CloudVideoFbScheduler.formatBadge(v.scheduledAt) : "Lên lịch FB"}</span></button>` : ""}
                     <button data-delete-id="${escapeHtml(v.id)}" class="delete-video-btn ml-auto sm:ml-1.5 p-1.5 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition" title="Xóa khỏi Cloudinary"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
@@ -1966,75 +1939,6 @@
                   if (window.lucide) lucide.createIcons({ nodes: [grid] });
                 }, 1600);
               });
-            });
-          });
-
-          grid.querySelectorAll(".toggle-posted-btn").forEach((btn) => {
-            btn.addEventListener("click", async () => {
-              const id = btn.getAttribute("data-toggle-posted-id");
-              const v = videos.find((item) => item.id === id);
-              if (!v) return;
-              const nextPosted = !v.posted;
-              btn.disabled = true;
-              try {
-                const res = await fetch(
-                  "/api/cloudinary?action=toggle_posted",
-                  {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      publicId: v.publicId,
-                      posted: nextPosted,
-                      title: v.title,
-                      fileName: v.fileName,
-                      ratio: v.ratio || "original",
-                      fbReelId: v.fbReelId || "",
-                      fbPages: v.fbPages || "",
-                      scheduledAt: v.scheduledAt || null,
-                    }),
-                  },
-                );
-                const data = await res.json();
-                if (!res.ok)
-                  throw new Error(
-                    data.error || "Không cập nhật được trạng thái.",
-                  );
-                v.posted = nextPosted;
-                btn.className = `toggle-posted-btn inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition ${
-                  v.posted
-                    ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
-                    : "bg-white text-slate-500 border-slate-200 hover:border-emerald-300 hover:text-emerald-700"
-                }`;
-                btn.innerHTML = `<i data-lucide="${v.posted ? "check-circle-2" : "circle"}" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">${v.posted ? "Đã đăng" : "Chưa đăng"}</span>`;
-                if (window.lucide) lucide.createIcons({ nodes: [btn] });
-                btn
-                  .closest(".video-card-box")
-                  ?.querySelector(".video-schedule-strip")
-                  ?.classList.toggle("hidden", v.posted);
-                // Update filter counts cleanly without interrupting playing video
-                const scopeV = videos.filter(
-                  (item) =>
-                    activeScope === "all" || item.folderId === activeScope,
-                );
-                const pCnt = scopeV.filter((item) => item.posted).length;
-                document
-                  .querySelectorAll(".posted-filter-btn")
-                  .forEach((fb) => {
-                    const m = fb.getAttribute("data-posted-filter");
-                    if (m === "all")
-                      fb.textContent = `Tất cả (${scopeV.length})`;
-                    if (m === "unposted")
-                      fb.textContent = `Chưa đăng (${scopeV.length - pCnt})`;
-                    if (m === "posted") fb.textContent = `Đã đăng (${pCnt})`;
-                  });
-                showToast(
-                  v.posted ? "Đã đánh dấu Đã đăng!" : "Đã chuyển về Chưa đăng",
-                );
-              } catch (err) {
-                showToast(err.message, "error");
-              } finally {
-                btn.disabled = false;
-              }
             });
           });
 

@@ -351,34 +351,7 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ ok: true, title });
     }
 
-    // 3b. ĐÁNH DẤU ĐÃ ĐĂNG / CHƯA ĐĂNG TRỰC TIẾP TRÊN CLOUDINARY
-    if (req.method === 'POST' && action === 'toggle_posted') {
-      const publicId = String(body.publicId || '').trim();
-      const posted = Boolean(body.posted);
-      if (!publicId) {
-        return res.status(400).json({ error: 'Thiếu publicId.' });
-      }
-
-      const uRes = await saveVideoContext(publicId, {
-        caption: body.title || '',
-        filename: body.fileName || '',
-        posted,
-        ratio: normalizeRatio(body.ratio),
-        fbReelId: body.fbReelId || '',
-        fbPages: body.fbPages || '',
-        scheduledAt: body.scheduledAt || null
-      });
-
-      if (!uRes.ok) {
-        return res.status(uRes.status).json({
-          error: uRes.data?.error?.message || 'Không thể cập nhật trạng thái đã đăng.'
-        });
-      }
-
-      return res.status(200).json({ ok: true, posted });
-    }
-
-    // 3c. CẬP NHẬT TỈ LỆ HIỂN THỊ / TẢI (1:1, 9:16, Gốc) TRỰC TIẾP TRÊN CLOUDINARY
+    // 3b. CẬP NHẬT TỈ LỆ HIỂN THỊ / TẢI (1:1, 9:16, Gốc) TRỰC TIẾP TRÊN CLOUDINARY
     if (req.method === 'POST' && action === 'update_ratio') {
       const publicId = String(body.publicId || '').trim();
       const ratio = normalizeRatio(body.ratio);
