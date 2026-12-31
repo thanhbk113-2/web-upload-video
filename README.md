@@ -17,7 +17,7 @@
   - Hàng nút thao tác và caption được tách gọn, tránh bấm nhầm nút xóa.
 
 ### 2. Lên lịch đăng Facebook Reels
-- Chọn **1 hoặc nhiều Fanpage** cùng lúc, tự nhớ cấu hình (Page, link, mẫu bình luận) theo từng thư mục.
+- Chọn **1 hoặc nhiều Fanpage** cùng lúc, tự nhớ cấu hình (**mẫu bình luận spintax**, **link tiếp thị**, **Banner CTA**) riêng theo từng thư mục và **tự đồng bộ giữa PC & điện thoại** qua Cloudinary (riêng danh sách Page đang nhớ trên trình duyệt).
 - Hỗ trợ lên lịch từ **thẻ video đã lưu** hoặc bật công tắc **Lên lịch FB luôn sau khi tải lên**.
 - **Tự nhận diện video dọc** để chọn sẵn *Giữ nguyên gốc*, hạn chế render `9:16` thừa.
 - Tùy chọn **tự xóa bản tạm trên Cloudinary** sau khi Facebook tải video xong để tiết kiệm dung lượng.
@@ -25,7 +25,7 @@
 ### 3. Banner CTA & Ngón tay click động
 - Mở qua nút **Banner CTA** (trên máy tính) hoặc biểu tượng **mắt (CTA)** trên từng thẻ video / popup lên lịch.
 - Chỉnh nội dung, màu nền, vị trí, kích thước, góc xoay và lật ngang GIF ngón tay trực tiếp trên khung preview `9:16`.
-- Cấu hình lưu **riêng theo từng thư mục** trên trình duyệt (kế thừa vị trí/màu/GIF mặc định nhưng thư mục mới chưa cài đặt sẽ tự tắt CTA để không dính nội dung của thư mục khác).
+- Cấu hình lưu **riêng theo từng thư mục** và **tự đồng bộ giữa PC & điện thoại** qua Cloudinary (kế thừa vị trí/màu/GIF mặc định nhưng thư mục mới chưa cài đặt sẽ tự tắt CTA để không dính nội dung của thư mục khác).
 
 ### 4. Auto-Comment & Hàng đợi bình luận
 - Tự động đăng bình luận đầu tiên (kèm link tiếp thị) khoảng **90 giây sau giờ hẹn đăng**.

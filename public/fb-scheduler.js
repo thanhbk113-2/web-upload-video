@@ -340,6 +340,7 @@
         const map = readFolderTemplateMap();
         map[folderId] = clean;
         localStorage.setItem(FOLDER_TEMPLATE_PREF_KEY, JSON.stringify(map));
+        window.CloudVideoCtaStudio?.pushToCloud?.({ immediate: true });
       } else {
         localStorage.setItem(TEMPLATE_PREF_KEY, clean);
       }
@@ -376,6 +377,7 @@
           delete map[folderId];
         }
         localStorage.setItem(FOLDER_LINK_PREF_KEY, JSON.stringify(map));
+        window.CloudVideoCtaStudio?.pushToCloud?.({ immediate: true });
       } else {
         if (clean) localStorage.setItem(LINK_PREF_KEY, clean);
         else localStorage.removeItem(LINK_PREF_KEY);
@@ -831,6 +833,13 @@
     });
     bindCtaBlock(wrap, 'fbSched', () => activeVideo?.folderId || 'chung');
     wrap.querySelector('#fbSchedForm').addEventListener('submit', handleModalSubmit);
+    window.addEventListener('cloudvideo:cta-updated', e => {
+      if (!e?.detail?.fromCloud || !activeVideo || wrap.classList.contains('hidden')) return;
+      const fid = activeVideo.folderId || 'chung';
+      if (cmtEl && document.activeElement !== cmtEl) cmtEl.value = readSpintaxTemplate(fid);
+      if (lnkEl && document.activeElement !== lnkEl) lnkEl.value = readSavedLink(fid);
+      refreshModalPreview();
+    });
 
     return wrap;
   }
@@ -891,6 +900,7 @@
     const ratio = ratioInput ? ratioInput.value : '9:16';
 
     saveFolderPagePref(activeVideo.folderId, pageIds);
+    window.CloudVideoCtaStudio?.pushToCloud?.({ immediate: true });
     setModalSubmitting(true, pageIds.length > 1 ? `Đang xử lý & hẹn lịch cho ${pageIds.length} trang...` : 'Đang xử lý Cloudinary & gửi FB...');
 
     try {
@@ -1271,6 +1281,13 @@
     }
 
     syncUploadButtonState();
+    window.addEventListener('cloudvideo:cta-updated', e => {
+      if (!e?.detail?.fromCloud || !uploadCardEl) return;
+      const fid = uploadGetFolderId() || 'chung';
+      if (upCmt && document.activeElement !== upCmt) upCmt.value = readSpintaxTemplate(fid);
+      if (upLnk && document.activeElement !== upLnk) upLnk.value = readSavedLink(fid);
+      refreshUploadPreview();
+    });
   }
 
   function refreshUploadPagesForFolder(folderId) {
@@ -1327,6 +1344,7 @@
     }
 
     saveFolderPagePref(folderId || uploadGetFolderId() || 'chung', pageIds);
+    window.CloudVideoCtaStudio?.pushToCloud?.({ immediate: true });
     const cta = readCtaPayloadFrom(uploadCardEl, 'upFb', folderId || uploadGetFolderId() || 'chung');
     return { ok: true, enabled: true, pageIds, scheduledUnixTime: unix, ratio, deleteFromCloudinaryAfter, firstComment, cta };
   }

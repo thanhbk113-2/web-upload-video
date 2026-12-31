@@ -5,6 +5,8 @@
 
   const CTA_PREF_KEY = 'cloudvideo_fb_cta_settings_v1';
   const CTA_FOLDER_PREF_KEY = 'cloudvideo_fb_cta_by_folder_v1';
+  const FOLDER_TEMPLATE_PREF_KEY = 'cloudvideo_fb_spintax_by_folder_v1';
+  const FOLDER_LINK_PREF_KEY = 'cloudvideo_fb_link_by_folder_v1';
   const DEFAULT_HAND_ID = '1798231067826_uhwfv7';
   const DEFAULT_TEXT = 'Đừng vội lướt qua! Xem link dưới bình luận nha!';
 
@@ -27,6 +29,175 @@
   let activeFolderId = 'all';
   let activeFolderName = '';
   let videoObserver = null;
+  let lastSyncedHash = '';
+  let pushTimer = null;
+  let syncInFlight = null;
+
+  function readStringMap(key) {
+    try {
+      const raw = localStorage.getItem(key);
+      const parsed = raw ? JSON.parse(raw) : {};
+      if (!parsed || typeof parsed !== 'object') return {};
+      const out = {};
+      for (const [k, v] of Object.entries(parsed)) {
+        const kk = String(k || '').trim();
+        const vv = String(v || '').trim();
+        if (kk && kk !== 'all' && vv) out[kk] = vv;
+      }
+      return out;
+    } catch {
+      return {};
+    }
+  }
+
+  function sortObjKeys(obj) {
+    const out = {};
+    for (const k of Object.keys(obj || {}).sort()) out[k] = obj[k];
+    return out;
+  }
+
+  function readLocalStateBundle() {
+    let defaultObj = null;
+    try {
+      const parsed = JSON.parse(localStorage.getItem(CTA_PREF_KEY) || 'null');
+      if (parsed && typeof parsed === 'object') defaultObj = normalizeSettings(parsed);
+    } catch {}
+    const rawMap = readFolderMap();
+    const byFolder = {};
+    for (const [k, v] of Object.entries(rawMap)) {
+      if (k && k !== 'all' && v && typeof v === 'object') {
+        byFolder[k] = normalizeSettings(v, defaultObj || undefined);
+      }
+    }
+    return {
+      default: defaultObj,
+      byFolder,
+      spintaxByFolder: readStringMap(FOLDER_TEMPLATE_PREF_KEY),
+      linkByFolder: readStringMap(FOLDER_LINK_PREF_KEY)
+    };
+  }
+
+  function computeStateHash(bundle) {
+    return JSON.stringify({
+      default: bundle?.default || null,
+      byFolder: sortObjKeys(bundle?.byFolder),
+      spintaxByFolder: sortObjKeys(bundle?.spintaxByFolder),
+      linkByFolder: sortObjKeys(bundle?.linkByFolder)
+    });
+  }
+
+  async function doPushToCloud() {
+    const bundle = readLocalStateBundle();
+    const hash = computeStateHash(bundle);
+    if (hash === lastSyncedHash) return { ok: true, skipped: true };
+    try {
+      const res = await fetch('/api/cloudinary?action=save_cta', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bundle)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return { ok: false, error: data.error || `HTTP ${res.status}` };
+      lastSyncedHash = hash;
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Lỗi mạng khi đồng bộ Banner CTA.' };
+    }
+  }
+
+  function pushToCloud({ immediate = false } = {}) {
+    if (pushTimer) {
+      clearTimeout(pushTimer);
+      pushTimer = null;
+    }
+    if (immediate) return doPushToCloud();
+    pushTimer = setTimeout(() => {
+      pushTimer = null;
+      doPushToCloud();
+    }, 1200);
+    return Promise.resolve({ ok: true, queued: true });
+  }
+
+  async function syncFromCloud() {
+    if (syncInFlight) return syncInFlight;
+    syncInFlight = (async () => {
+      try {
+        const res = await fetch('/api/cloudinary?action=get_cta', { cache: 'no-store' });
+        if (!res.ok) return { ok: false };
+        const data = await res.json().catch(() => ({}));
+        const cloudDefault = data?.default && typeof data.default === 'object' ? normalizeSettings(data.default) : null;
+        const cloudMap = data?.byFolder && typeof data.byFolder === 'object' ? data.byFolder : {};
+        const cloudSpintax = data?.spintaxByFolder && typeof data.spintaxByFolder === 'object' ? data.spintaxByFolder : {};
+        const cloudLinks = data?.linkByFolder && typeof data.linkByFolder === 'object' ? data.linkByFolder : {};
+        const hasFolderPrefs = Boolean(data?.hasFolderPrefs);
+        const hasCloudData = Boolean(
+          cloudDefault ||
+          Object.keys(cloudMap).length > 0 ||
+          Object.keys(cloudSpintax).length > 0 ||
+          Object.keys(cloudLinks).length > 0 ||
+          hasFolderPrefs
+        );
+        if (!hasCloudData) {
+          const localBundle = readLocalStateBundle();
+          const hasLocalData = Boolean(
+            localBundle.default ||
+            Object.keys(localBundle.byFolder).length > 0 ||
+            Object.keys(localBundle.spintaxByFolder).length > 0 ||
+            Object.keys(localBundle.linkByFolder).length > 0
+          );
+          if (hasLocalData) {
+            await doPushToCloud();
+          }
+          return { ok: true, empty: !hasLocalData, migrated: hasLocalData };
+        }
+
+        if (cloudDefault) {
+          localStorage.setItem(CTA_PREF_KEY, JSON.stringify({
+            ...cloudDefault,
+            handY: Math.round(cloudDefault.posY + cloudDefault.handOffsetY)
+          }));
+        }
+        const mergedMap = { ...readFolderMap() };
+        for (const [fid, val] of Object.entries(cloudMap)) {
+          if (fid && fid !== 'all' && val && typeof val === 'object') {
+            const norm = normalizeSettings(val, cloudDefault || undefined);
+            mergedMap[fid] = { ...norm, handY: Math.round(norm.posY + norm.handOffsetY) };
+          }
+        }
+        localStorage.setItem(CTA_FOLDER_PREF_KEY, JSON.stringify(mergedMap));
+
+        if (hasFolderPrefs) {
+          localStorage.setItem(FOLDER_TEMPLATE_PREF_KEY, JSON.stringify(cloudSpintax));
+          localStorage.setItem(FOLDER_LINK_PREF_KEY, JSON.stringify(cloudLinks));
+          lastSyncedHash = computeStateHash(readLocalStateBundle());
+        } else {
+          const localSpintax = readStringMap(FOLDER_TEMPLATE_PREF_KEY);
+          const localLinks = readStringMap(FOLDER_LINK_PREF_KEY);
+          if (Object.keys(cloudSpintax).length > 0) {
+            localStorage.setItem(FOLDER_TEMPLATE_PREF_KEY, JSON.stringify({ ...localSpintax, ...cloudSpintax }));
+          }
+          if (Object.keys(cloudLinks).length > 0) {
+            localStorage.setItem(FOLDER_LINK_PREF_KEY, JSON.stringify({ ...localLinks, ...cloudLinks }));
+          }
+          lastSyncedHash = '';
+          if (Object.keys(localSpintax).length > 0 || Object.keys(localLinks).length > 0) {
+            await doPushToCloud();
+          }
+        }
+        refreshTriggerDot();
+        if (modalEl && !modalEl.classList.contains('hidden') && typeof modalEl._reloadDraft === 'function') {
+          modalEl._reloadDraft();
+        }
+        window.dispatchEvent(new CustomEvent('cloudvideo:cta-updated', { detail: { folderId: 'all', fromCloud: true } }));
+        return { ok: true };
+      } catch {
+        return { ok: false };
+      } finally {
+        syncInFlight = null;
+      }
+    })();
+    return syncInFlight;
+  }
 
   function resolveCurrentRouteFolder() {
     try {
@@ -110,7 +281,7 @@
         localStorage.setItem(CTA_PREF_KEY, JSON.stringify(payload));
       }
     } catch {}
-    window.dispatchEvent(new CustomEvent('cloudvideo:cta-updated', { detail: { folderId: fid || 'all', settings: payload } }));
+    window.dispatchEvent(new CustomEvent('cloudvideo:cta-updated', { detail: { folderId: fid || 'all', settings: payload, fromStudio: true } }));
     updateTriggerDot(Boolean(loadSettings(resolveCurrentRouteFolder()).enabled));
     return payload;
   }
@@ -469,12 +640,24 @@
       syncInputsFromDraft();
     });
 
-    wrap.querySelector('#ctaStSaveBtn').addEventListener('click', () => {
+    wrap.querySelector('#ctaStSaveBtn').addEventListener('click', async () => {
       draft.handPublicId = wrap.querySelector('#ctaStHandId').value.trim() || DEFAULT_HAND_ID;
       saveSettings(draft, activeFolderId);
       const hint = wrap.querySelector('#ctaStSavedHint');
-      hint.classList.remove('opacity-0');
-      setTimeout(() => hint.classList.add('opacity-0'), 1800);
+      const saveBtn = wrap.querySelector('#ctaStSaveBtn');
+      if (saveBtn) saveBtn.disabled = true;
+      hint.className = 'text-[11px] font-medium text-slate-500 transition';
+      hint.textContent = 'Đang đồng bộ Cloudinary...';
+      const res = await pushToCloud({ immediate: true });
+      if (saveBtn) saveBtn.disabled = false;
+      if (res && res.ok) {
+        hint.className = 'text-[11px] font-medium text-emerald-600 transition';
+        hint.textContent = 'Đã lưu & đồng bộ mọi thiết bị!';
+      } else {
+        hint.className = 'text-[11px] font-medium text-amber-600 transition';
+        hint.textContent = `Đã lưu local (chưa lên cloud: ${res?.error || 'lỗi mạng'})`;
+      }
+      setTimeout(() => hint.classList.add('opacity-0'), 2400);
     });
 
     const applyPreviewVideo = (videoInfo) => {
@@ -667,7 +850,12 @@
   window.addEventListener('DOMContentLoaded', () => {
     injectHeaderButton();
     observeVideoGrid();
-    window.addEventListener('cloudvideo:cta-updated', () => refreshTriggerDot());
+    window.addEventListener('cloudvideo:cta-updated', e => {
+      refreshTriggerDot();
+      if (!e?.detail?.fromCloud && !e?.detail?.fromStudio) {
+        pushToCloud({ immediate: false });
+      }
+    });
   });
-  window.CloudVideoCtaStudio = { open, close, loadSettings, saveSettings, refreshTriggerDot };
+  window.CloudVideoCtaStudio = { open, close, loadSettings, saveSettings, refreshTriggerDot, syncFromCloud, pushToCloud };
 })();

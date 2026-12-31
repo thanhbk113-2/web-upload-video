@@ -442,27 +442,78 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
+    // Helper đọc / ghi file JSON raw trên Cloudinary (dùng chung cho ghi chú & Banner CTA)
+    async function loadRawJson(publicId) {
+      const metaRes = await cldFetch(
+        `${baseUrl}/resources/raw/upload/${encodePathSegments(publicId)}`,
+        { headers }
+      );
+      if (metaRes.status === 404 || !metaRes.ok) return null;
+      const rawUrl = metaRes.data?.secure_url || metaRes.data?.url;
+      if (!rawUrl) return null;
+      const fileRes = await fetch(`${rawUrl}?t=${Date.now()}`, { cache: 'no-store' });
+      if (!fileRes.ok) return null;
+      return fileRes.json().catch(() => null);
+    }
+
+    async function saveRawJson(publicId, payload) {
+      const timestamp = Math.floor(Date.now() / 1000);
+      const signStr = `invalidate=true&overwrite=true&public_id=${publicId}&timestamp=${timestamp}${env.apiSecret}`;
+      const signature = crypto.createHash('sha1').update(signStr).digest('hex');
+
+      const dataUri = 'data:application/json;base64,' + Buffer.from(JSON.stringify(payload), 'utf8').toString('base64');
+      const form = new URLSearchParams();
+      form.append('file', dataUri);
+      form.append('api_key', env.apiKey);
+      form.append('timestamp', String(timestamp));
+      form.append('signature', signature);
+      form.append('public_id', publicId);
+      form.append('overwrite', 'true');
+      form.append('invalidate', 'true');
+
+      return cldFetch(`${baseUrl}/raw/upload`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: form.toString()
+      });
+    }
+
+    function sanitizeCtaEntry(raw) {
+      if (!raw || typeof raw !== 'object') return null;
+      const posY = Number.isFinite(Number(raw.posY)) ? Math.round(Number(raw.posY)) : 315;
+      const handX = Number.isFinite(Number(raw.handX)) ? Math.round(Number(raw.handX)) : 165;
+      const handOffsetY = Number.isFinite(Number(raw.handOffsetY))
+        ? Math.round(Number(raw.handOffsetY))
+        : (Number.isFinite(Number(raw.handY)) ? Math.round(Number(raw.handY)) - posY : 60);
+      const rawColor = String(raw.bgColor || 'ea580c').replace(/^#/, '').toLowerCase();
+      const preset = ['edge', 'low', 'mid', 'custom'].includes(raw.preset) ? raw.preset : 'edge';
+      return {
+        enabled: Boolean(raw.enabled),
+        text: String(raw.text || '').replace(/\s+/g, ' ').trim().slice(0, 300),
+        bgColor: /^[0-9a-f]{6}$/.test(rawColor) ? rawColor : 'ea580c',
+        showHand: raw.showHand !== false,
+        handPublicId: String(raw.handPublicId || '').trim().slice(0, 120),
+        preset,
+        posY,
+        handX,
+        handOffsetY,
+        handY: posY + handOffsetY,
+        handWidth: Math.max(50, Math.min(240, Math.round(Number(raw.handWidth) || 105))),
+        handAngle: Number.isFinite(Number(raw.handAngle)) ? Math.max(-180, Math.min(180, Math.round(Number(raw.handAngle)))) : 0,
+        handFlipX: Boolean(raw.handFlipX)
+      };
+    }
+
     // 6. ĐỒNG BỘ GHI CHÚ / LINK LƯU SẴN (lưu thành 1 file JSON raw trên Cloudinary)
     const notesPublicId = env.rootFolder
       ? `${env.rootFolder}/_cloudvideo_notes.json`
       : '_cloudvideo_notes.json';
 
     if (req.method === 'GET' && action === 'get_notes') {
-      const metaRes = await cldFetch(
-        `${baseUrl}/resources/raw/upload/${encodePathSegments(notesPublicId)}`,
-        { headers }
-      );
-      if (metaRes.status === 404 || !metaRes.ok) {
-        return res.status(200).json({ notes: [], updatedAt: null });
-      }
-      const rawUrl = metaRes.data?.secure_url || metaRes.data?.url;
-      if (!rawUrl) return res.status(200).json({ notes: [], updatedAt: null });
-      const fileRes = await fetch(`${rawUrl}?t=${Date.now()}`, { cache: 'no-store' });
-      if (!fileRes.ok) return res.status(200).json({ notes: [], updatedAt: null });
-      const parsed = await fileRes.json().catch(() => ({}));
+      const parsed = await loadRawJson(notesPublicId);
       return res.status(200).json({
-        notes: Array.isArray(parsed.notes) ? parsed.notes : [],
-        updatedAt: parsed.updatedAt || null
+        notes: Array.isArray(parsed?.notes) ? parsed.notes : [],
+        updatedAt: parsed?.updatedAt || null
       });
     }
 
@@ -479,26 +530,7 @@ module.exports = async function handler(req, res) {
         updatedAt: new Date().toISOString()
       };
 
-      const timestamp = Math.floor(Date.now() / 1000);
-      const signStr = `invalidate=true&overwrite=true&public_id=${notesPublicId}&timestamp=${timestamp}${env.apiSecret}`;
-      const signature = crypto.createHash('sha1').update(signStr).digest('hex');
-
-      const dataUri = 'data:application/json;base64,' + Buffer.from(JSON.stringify(payload), 'utf8').toString('base64');
-      const form = new URLSearchParams();
-      form.append('file', dataUri);
-      form.append('api_key', env.apiKey);
-      form.append('timestamp', String(timestamp));
-      form.append('signature', signature);
-      form.append('public_id', notesPublicId);
-      form.append('overwrite', 'true');
-      form.append('invalidate', 'true');
-
-      const upRes = await cldFetch(`${baseUrl}/raw/upload`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: form.toString()
-      });
-
+      const upRes = await saveRawJson(notesPublicId, payload);
       if (!upRes.ok) {
         return res.status(upRes.status).json({
           error: upRes.data?.error?.message || 'Không thể lưu ghi chú lên Cloudinary.'
@@ -506,6 +538,73 @@ module.exports = async function handler(req, res) {
       }
 
       return res.status(200).json({ ok: true, notes: payload.notes, updatedAt: payload.updatedAt });
+    }
+
+    // 7. ĐỒNG BỘ CẤU HÌNH BANNER CTA, SPINTAX & LINK RIÊNG THEO TỪNG THƯ MỤC (_cloudvideo_cta.json)
+    function sanitizeStringMap(raw, maxValLen = 1000) {
+      const out = {};
+      if (!raw || typeof raw !== 'object') return out;
+      for (const [k, v] of Object.entries(raw).slice(0, 100)) {
+        const key = String(k || '').trim();
+        const val = String(v || '').trim().slice(0, maxValLen);
+        if (!key || key === 'all' || !val) continue;
+        out[key] = val;
+      }
+      return out;
+    }
+
+    const ctaPublicId = env.rootFolder
+      ? `${env.rootFolder}/_cloudvideo_cta.json`
+      : '_cloudvideo_cta.json';
+
+    if (req.method === 'GET' && action === 'get_cta') {
+      const parsed = await loadRawJson(ctaPublicId);
+      const rawByFolder = parsed?.byFolder && typeof parsed.byFolder === 'object' ? parsed.byFolder : {};
+      const byFolder = {};
+      for (const [fid, val] of Object.entries(rawByFolder)) {
+        const clean = sanitizeCtaEntry(val);
+        if (clean) byFolder[String(fid).trim()] = clean;
+      }
+      return res.status(200).json({
+        default: sanitizeCtaEntry(parsed?.default),
+        byFolder,
+        spintaxByFolder: sanitizeStringMap(parsed?.spintaxByFolder, 1500),
+        linkByFolder: sanitizeStringMap(parsed?.linkByFolder, 500),
+        hasFolderPrefs: Boolean(parsed?.hasFolderPrefs),
+        updatedAt: parsed?.updatedAt || null
+      });
+    }
+
+    if (req.method === 'POST' && action === 'save_cta') {
+      const rawByFolder = body.byFolder && typeof body.byFolder === 'object' ? body.byFolder : {};
+      const byFolder = {};
+      for (const [fid, val] of Object.entries(rawByFolder).slice(0, 100)) {
+        const key = String(fid || '').trim();
+        if (!key || key === 'all') continue;
+        const clean = sanitizeCtaEntry(val);
+        if (clean) byFolder[key] = clean;
+      }
+      const hasFolderPrefs = Boolean(
+        body.spintaxByFolder && typeof body.spintaxByFolder === 'object' ||
+        body.linkByFolder && typeof body.linkByFolder === 'object'
+      );
+      const payload = {
+        default: sanitizeCtaEntry(body.default),
+        byFolder,
+        spintaxByFolder: sanitizeStringMap(body.spintaxByFolder, 1500),
+        linkByFolder: sanitizeStringMap(body.linkByFolder, 500),
+        hasFolderPrefs,
+        updatedAt: new Date().toISOString()
+      };
+
+      const upRes = await saveRawJson(ctaPublicId, payload);
+      if (!upRes.ok) {
+        return res.status(upRes.status).json({
+          error: upRes.data?.error?.message || 'Không thể lưu cấu hình theo thư mục lên Cloudinary.'
+        });
+      }
+
+      return res.status(200).json({ ok: true, ...payload });
     }
 
     return res.status(404).json({ error: 'Action không hợp lệ.' });
