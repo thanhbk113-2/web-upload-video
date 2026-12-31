@@ -7,7 +7,7 @@
 ### 1. Quản lý & đồng bộ video
 - **Phân loại theo thư mục** trên Cloudinary, tự đồng bộ giữa mọi thiết bị.
 - **Tải video trực tiếp** từ trình duyệt lên Cloudinary (không bị giới hạn 4.5 MB của Vercel; gói Free Cloudinary tối đa 100 MB/video).
-- **Lọc nhanh**: `Tất cả`, `Đã lên lịch`, `Đã đăng` (cho video cũ đã đánh dấu), kèm ô tìm kiếm theo tiêu đề hoặc tên file.
+- **Lọc nhanh**: `Tất cả`, `Chưa lên lịch`, `Đã lên lịch`, `Đã đăng` (cho video cũ đã đánh dấu), kèm ô tìm kiếm theo tiêu đề hoặc tên file.
 - **Chỉnh tỉ lệ riêng từng video**: `Gốc`, `1:1`, `9:16` (xem trước bằng nền mờ CSS, không tốn credit render).
 - **Tải & Copy 1 chạm**: tự copy tiêu đề kèm hashtag và tải video về máy.
 - **Ghi chú nhanh (nút ghim góc phải)**: lưu sẵn văn bản/link để copy nhanh, đồng bộ mọi thiết bị.
@@ -42,7 +42,7 @@ Gồm 3 mục trong menu bên trái (**Lên lịch TikTok**):
 ## Hướng dẫn sử dụng nhanh
 
 1. **Tải video mới**: chọn thư mục → tab **Tải lên** → chọn video → bấm **Dán** để lấy tiêu đề → (tùy chọn) bật tự nối hashtag hoặc lên lịch FB luôn → bấm tải lên.
-2. **Xem lịch & đăng thủ công**: vào tab **Đã lưu**, dùng bộ lọc để xem tất cả / bài đã lên lịch / bài đã đăng cũ. Trên mỗi thẻ có thể bấm **Tải & Copy**, **Lên lịch FB** hoặc **CTA**.
+2. **Xem lịch & đăng thủ công**: vào tab **Đã lưu**, dùng bộ lọc để xem tất cả / bài chưa lên lịch / bài đã lên lịch / bài đã đăng cũ. Trên mỗi thẻ có thể bấm **Tải & Copy**, **Lên lịch FB** hoặc **CTA**.
 3. **Theo dõi bình luận tự động**: bấm **Hàng đợi**, nhập mã `CRON_SECRET` một lần để lưu trên trình duyệt. Sau đó ứng dụng sẽ tự hiện nhãn trạng thái bình luận (`Chờ CMT`, `Thiếu link`, `CMT lỗi`, `Đã CMT`) ngay trên thẻ video.
 
 ## Mẹo tiết kiệm credit Cloudinary

@@ -616,6 +616,11 @@
               ></button>
               <button
                 type="button"
+                data-posted-filter="unscheduled"
+                class="posted-filter-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition"
+              ></button>
+              <button
+                type="button"
                 data-posted-filter="scheduled"
                 class="posted-filter-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition"
               ></button>
@@ -1096,7 +1101,9 @@
             view: p.get("view") === "tiktok" ? "tiktok" : "library",
             folder: p.get("folder") || "all",
             tab: p.get("tab") === "upload" ? "upload" : "saved",
-            filter: ["all", "scheduled", "posted"].includes(p.get("filter"))
+            filter: ["all", "unscheduled", "scheduled", "posted"].includes(
+              p.get("filter"),
+            )
               ? p.get("filter")
               : "all",
             sub: ["bulk", "api", "history"].includes(p.get("sub"))
@@ -1137,7 +1144,7 @@
         let activeScope = initRoute.folder;
         let activeTab = initRoute.folder !== "all" ? initRoute.tab : "saved";
         let searchQuery = "";
-        let postedFilter = initRoute.filter; // 'all' | 'scheduled' | 'posted'
+        let postedFilter = initRoute.filter; // 'all' | 'unscheduled' | 'scheduled' | 'posted'
 
         function syncRouteFromState(opts) {
           if (!initialRouteApplied || applyingPopstate) return;
@@ -1707,12 +1714,17 @@
 
           const postedCount = scopeVideos.filter((v) => v.posted).length;
           const scheduledCount = scopeVideos.filter(isSchedItem).length;
+          const unscheduledCount = scopeVideos.filter(
+            (v) => !v.posted && !isSchedItem(v),
+          ).length;
 
           document.querySelectorAll(".posted-filter-btn").forEach((btn) => {
             const mode = btn.getAttribute("data-posted-filter");
             const active = postedFilter === mode;
             if (mode === "all")
               btn.textContent = `Tất cả (${scopeVideos.length})`;
+            if (mode === "unscheduled")
+              btn.textContent = `Chưa lên lịch (${unscheduledCount})`;
             if (mode === "scheduled")
               btn.textContent = `Đã lên lịch (${scheduledCount})`;
             if (mode === "posted") btn.textContent = `Đã đăng (${postedCount})`;
@@ -1735,6 +1747,8 @@
           const filtered = scopeVideos.filter((v) => {
             if (postedFilter === "posted" && !v.posted) return false;
             if (postedFilter === "scheduled" && !isSchedItem(v)) return false;
+            if (postedFilter === "unscheduled" && (v.posted || isSchedItem(v)))
+              return false;
             if (!q) return true;
             return (
               (v.title || "").toLowerCase().includes(q) ||
