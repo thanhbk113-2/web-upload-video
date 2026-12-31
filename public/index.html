@@ -3191,6 +3191,17 @@
             if (g && window.lucide) lucide.createIcons({ nodes: [g] });
           }
         });
+        window.addEventListener("cloudvideo:video-deleted", (e) => {
+          const pubId = e?.detail?.publicId;
+          if (!pubId) return;
+          const prevLen = videos.length;
+          const removed = videos.find((v) => v.publicId === pubId);
+          videos = videos.filter((v) => v.publicId !== pubId);
+          if (removed && activePlayingVideoId === removed.id) {
+            activePlayingVideoId = null;
+          }
+          if (videos.length !== prevLen) renderAll();
+        });
         initAndSync();
         window.addEventListener("popstate", () => {
           applyingPopstate = true;
@@ -3246,7 +3257,7 @@
     </script>
     <script src="/tiktok-scheduler.js?v=16" defer></script>
     <script src="/fb-scheduler.js?v=15" defer></script>
-    <script src="/comment-queue.js?v=9" defer></script>
+    <script src="/comment-queue.js?v=10" defer></script>
     <script src="/cta-studio.js?v=6" defer></script>
   </body>
 </html>

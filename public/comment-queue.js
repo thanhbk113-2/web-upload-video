@@ -711,28 +711,131 @@
     }
   }
 
+  function confirmDeleteDoneWithVideo(item) {
+    return new Promise((resolve) => {
+      const publicId = String(item.cloudinaryPublicId || "").trim();
+      const others = queueItems.filter(
+        (i) => i.id !== item.id && i.cloudinaryPublicId === publicId,
+      );
+      const pendingOtherCount = others.filter(
+        (i) => !i.commented && !i.failedPermanent,
+      ).length;
+      const doneOtherCount = others.filter((i) => i.commented).length;
+      const canDeleteVideo = pendingOtherCount === 0;
+      const displayName = item.fileName || item.videoTitle || item.videoId;
+
+      const overlay = document.createElement("div");
+      overlay.className =
+        "fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-[1px]";
+      overlay.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm p-5 space-y-4">
+          <div class="space-y-1">
+            <h4 class="text-sm font-bold text-slate-900">Xóa mục đã bình luận xong?</h4>
+            <p class="text-xs text-slate-600 break-words">${escapeHtml(displayName)}</p>
+          </div>
+          <label class="flex items-start gap-2.5 p-3 rounded-xl border ${canDeleteVideo ? "border-rose-200 bg-rose-50/70 cursor-pointer" : "border-amber-200 bg-amber-50/70 cursor-not-allowed opacity-85"}">
+            <input id="cqDelVideoCheck" type="checkbox" ${canDeleteVideo ? "" : "disabled"} class="mt-0.5 accent-rose-600" />
+            <span class="text-xs leading-snug ${canDeleteVideo ? "text-rose-900" : "text-amber-900"}">
+              <strong>Xóa luôn video trên Cloudinary</strong>
+              <span class="block text-[11px] mt-0.5 ${canDeleteVideo ? "text-rose-700" : "text-amber-700"}">${
+                canDeleteVideo
+                  ? "Không có thùng rác — video gốc sẽ bị xóa vĩnh viễn."
+                  : `Còn ${pendingOtherCount} Page khác đang chờ CMT video này nên chưa thể xóa.`
+              }</span>
+            </span>
+          </label>
+          ${doneOtherCount > 0 ? `<p class="text-[11px] text-slate-500">Video này cũng đã dùng cho ${doneOtherCount} Page khác (đã CMT xong).</p>` : ""}
+          <div class="flex items-center justify-end gap-2">
+            <button type="button" id="cqDelCancelBtn" class="px-3.5 py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100">Hủy</button>
+            <button type="button" id="cqDelOkBtn" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-900 text-white transition">Xóa bình luận</button>
+          </div>
+        </div>
+      `;
+
+      const checkEl = overlay.querySelector("#cqDelVideoCheck");
+      const okBtn = overlay.querySelector("#cqDelOkBtn");
+      const finish = (val) => {
+        overlay.remove();
+        resolve(val);
+      };
+      checkEl?.addEventListener("change", () => {
+        if (checkEl.checked) {
+          okBtn.textContent = "Xóa CMT & video";
+          okBtn.className =
+            "px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white transition";
+        } else {
+          okBtn.textContent = "Xóa bình luận";
+          okBtn.className =
+            "px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-900 text-white transition";
+        }
+      });
+      overlay.addEventListener("click", (e) => {
+        if (e.target === overlay) finish(null);
+      });
+      overlay
+        .querySelector("#cqDelCancelBtn")
+        .addEventListener("click", () => finish(null));
+      okBtn.addEventListener("click", () =>
+        finish({ deleteVideo: Boolean(checkEl?.checked && canDeleteVideo) }),
+      );
+      document.body.appendChild(overlay);
+    });
+  }
+
   async function deleteItem(id) {
     if (!id || isBusy) return;
-    if (
+    const item = queueItems.find((i) => i.id === id);
+    let deleteVideo = false;
+    if (item && item.commented && item.cloudinaryPublicId) {
+      const choice = await confirmDeleteDoneWithVideo(item);
+      if (!choice) return;
+      deleteVideo = Boolean(choice.deleteVideo);
+    } else if (
       !window.confirm(
         "Bạn chắc chắn muốn hủy/xóa mục bình luận này khỏi hàng đợi?",
       )
-    )
+    ) {
       return;
+    }
+
     isBusy = true;
-    setStatus("Đang xóa mục khỏi hàng đợi...", "info");
+    setStatus(
+      deleteVideo
+        ? "Đang xóa video trên Cloudinary & mục bình luận..."
+        : "Đang xóa mục khỏi hàng đợi...",
+      "info",
+    );
     try {
       const res = await fetch(buildUrl({ action: "delete", id }), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id }),
+        body: JSON.stringify({ id, deleteVideo }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       queueItems = queueItems.filter((i) => i.id !== id);
       if (editingItemId === id) editingItemId = null;
       renderList();
-      setStatus("Đã xóa mục khỏi hàng đợi.", "success");
+      if (data.videoDeleted && data.cloudinaryPublicId) {
+        window.dispatchEvent(
+          new CustomEvent("cloudvideo:video-deleted", {
+            detail: { publicId: data.cloudinaryPublicId },
+          }),
+        );
+        setStatus("Đã xóa bình luận và video trên Cloudinary.", "success");
+      } else if (data.videoDeleteSkipped === "not_found") {
+        setStatus(
+          "Đã xóa bình luận (video trên Cloudinary đã được xóa trước đó).",
+          "success",
+        );
+      } else if (data.videoDeleteSkipped === "still_pending_other_page") {
+        setStatus(
+          "Đã xóa bình luận (giữ video vì còn Page khác đang chờ CMT).",
+          "info",
+        );
+      } else {
+        setStatus("Đã xóa mục khỏi hàng đợi.", "success");
+      }
     } catch (err) {
       setStatus(err?.message || "Không xóa được mục này.", "error");
     } finally {

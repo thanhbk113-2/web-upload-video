@@ -30,6 +30,7 @@
 - Tự động đăng bình luận đầu tiên (kèm link tiếp thị) khoảng **90 giây sau giờ hẹn đăng**.
 - Hỗ trợ xoay vòng nội dung **Spintax**: `{câu 1|câu 2|câu 3}`.
 - Mở nút **Hàng đợi** để lọc (`Đang chờ`, `Thiếu link`, `Đã xong`, `Lỗi`), lọc/gom cụm theo Page, sửa gắn bổ sung link, hủy/xóa hoặc bấm **Quét ngay**.
+- Khi **Xóa** mục đã bình luận xong (các bài lên lịch mới có lưu `cloudinaryPublicId`), popup xác nhận có tùy chọn **Xóa luôn video trên Cloudinary** — tự động khóa nếu còn Fanpage khác đang chờ bình luận cùng video.
 
 ### 5. Lên lịch TikTok hàng loạt
 Gồm 3 mục trong menu bên trái (**Lên lịch TikTok**):

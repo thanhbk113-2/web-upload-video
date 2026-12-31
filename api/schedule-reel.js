@@ -564,7 +564,8 @@ module.exports = async function handler(req, res) {
             comment: firstComment,
             fileName: rawFileName,
             videoTitle: rawTitle,
-            thumbUrl
+            thumbUrl,
+            cloudinaryPublicId: deletedFromCloudinary ? '' : publicId
           }))
         );
         commentQueued = qRes.queued || 0;

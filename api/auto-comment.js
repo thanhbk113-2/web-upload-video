@@ -175,6 +175,7 @@ async function enqueueComments(newEntries) {
       fileName: String(e.fileName || '').trim(),
       videoTitle: String(e.videoTitle || '').trim().slice(0, 180),
       thumbUrl: String(e.thumbUrl || '').trim(),
+      cloudinaryPublicId: String(e.cloudinaryPublicId || '').trim(),
       createdAt: nowSec,
       commented: false,
       failedPermanent: false,
@@ -185,6 +186,31 @@ async function enqueueComments(newEntries) {
   }
   await saveQueue(env, existing);
   return { queued: clean.length };
+}
+
+function getDeleteVideoBlockReason(target, remainingItems) {
+  if (!target?.commented) return 'not_commented';
+  if (!target?.cloudinaryPublicId) return 'no_public_id';
+  const hasPendingOther = remainingItems.some(
+    i => i.cloudinaryPublicId === target.cloudinaryPublicId && !i.commented && !i.failedPermanent
+  );
+  if (hasPendingOther) return 'still_pending_other_page';
+  return '';
+}
+
+async function deleteCloudinaryVideo(env, publicId) {
+  const baseUrl = `https://api.cloudinary.com/v1_1/${encodeURIComponent(env.cloudName)}`;
+  const auth = 'Basic ' + Buffer.from(`${env.apiKey}:${env.apiSecret}`).toString('base64');
+  const resp = await fetch(
+    `${baseUrl}/resources/video/upload?public_ids[]=${encodeURIComponent(publicId)}&invalidate=true`,
+    { method: 'DELETE', headers: { Authorization: auth } }
+  );
+  const data = await parseJsonSafe(resp);
+  if (!resp.ok) {
+    throw new Error(data?.error?.message || `HTTP ${resp.status}`);
+  }
+  const status = data?.deleted?.[publicId];
+  return { deleted: status === 'deleted', status: status || 'unknown' };
 }
 
 function isAuthorized(req, env) {
@@ -265,19 +291,57 @@ async function handler(req, res) {
       return res.status(200).json({ ok: true, item: target });
     }
 
-    // Xóa / hủy một mục khỏi hàng đợi
+    // Xóa / hủy một mục khỏi hàng đợi (tùy chọn xóa luôn video Cloudinary khi đã CMT xong)
     if (action === 'delete') {
       const body = readBodyJson(req);
       const targetId = String(req.query?.id || body.id || '').trim();
       if (!targetId) {
         return res.status(400).json({ error: 'Thiếu id mục cần xóa.' });
       }
-      const next = items.filter(i => String(i.id) !== targetId);
-      if (next.length === items.length) {
+      const target = items.find(i => String(i.id) === targetId);
+      if (!target) {
         return res.status(404).json({ error: 'Không tìm thấy mục cần xóa trong hàng đợi.' });
       }
+      const next = items.filter(i => String(i.id) !== targetId);
+
+      const wantDeleteVideo =
+        Boolean(body.deleteVideo) ||
+        ['1', 'true'].includes(String(req.query?.deleteVideo || '').toLowerCase());
+      let videoDeleted = false;
+      let videoDeleteSkipped = '';
+      if (wantDeleteVideo) {
+        const blockReason = getDeleteVideoBlockReason(target, next);
+        if (blockReason) {
+          videoDeleteSkipped = blockReason;
+        } else {
+          try {
+            const delRes = await deleteCloudinaryVideo(env, target.cloudinaryPublicId);
+            if (delRes.deleted) {
+              videoDeleted = true;
+            } else if (delRes.status === 'not_found') {
+              videoDeleteSkipped = 'not_found';
+            } else {
+              return res.status(502).json({
+                error: `Chưa xóa được video trên Cloudinary (trạng thái: ${delRes.status}).`
+              });
+            }
+          } catch (delErr) {
+            return res.status(502).json({
+              error: `Chưa xóa được video trên Cloudinary: ${delErr?.message || 'Lỗi không xác định'}`
+            });
+          }
+        }
+      }
+
       const saved = await saveQueue(env, next);
-      return res.status(200).json({ ok: true, deletedId: targetId, remaining: saved.length });
+      return res.status(200).json({
+        ok: true,
+        deletedId: targetId,
+        remaining: saved.length,
+        videoDeleted,
+        cloudinaryPublicId: videoDeleted ? target.cloudinaryPublicId : '',
+        ...(videoDeleteSkipped ? { videoDeleteSkipped } : {})
+      });
     }
 
     const nowSec = Math.floor(Date.now() / 1000);
@@ -384,4 +448,5 @@ async function handler(req, res) {
 
 handler.enqueueComments = enqueueComments;
 handler.resolveSpintax = resolveSpintax;
+handler.getDeleteVideoBlockReason = getDeleteVideoBlockReason;
 module.exports = handler;
