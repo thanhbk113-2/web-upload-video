@@ -25,6 +25,7 @@
 ### 3. Banner CTA & Ngón tay click động
 - Mở qua nút **Banner CTA** (trên máy tính) hoặc biểu tượng **mắt (CTA)** trên từng thẻ video / popup lên lịch.
 - Chỉnh nội dung, màu nền, vị trí, kích thước, góc xoay và lật ngang GIF ngón tay trực tiếp trên khung preview `9:16`.
+- Cấu hình lưu **riêng theo từng thư mục** trên trình duyệt (kế thừa vị trí/màu/GIF mặc định nhưng thư mục mới chưa cài đặt sẽ tự tắt CTA để không dính nội dung của thư mục khác).
 
 ### 4. Auto-Comment & Hàng đợi bình luận
 - Tự động đăng bình luận đầu tiên (kèm link tiếp thị) khoảng **90 giây sau giờ hẹn đăng**.
@@ -51,6 +52,7 @@ Gồm 3 mục trong menu bên trái (**Lên lịch TikTok**):
 - Nếu tải video lên chỉ để lên lịch Facebook rồi bỏ, bật tùy chọn **tự xóa bản tạm Cloudinary**.
 - Nút **Tải & Copy** mặc định tái sử dụng cùng URL chuyển đổi với Facebook Reels (chỉ fallback `fl_attachment/` nếu tải lỗi) để tránh tạo 2 bản video trùng nhau.
 - Hạn chế đổi nhỏ vị trí/chữ CTA cho từng bài vì mỗi kiểu CTA khác nhau sẽ khiến Cloudinary tạo thêm 1 bản video mới.
+- Thư mục chưa cấu hình Banner CTA riêng sẽ mặc định **tắt**, tránh render CTA nhầm và tốn credit thừa.
 
 ## Triển khai lên Vercel
 

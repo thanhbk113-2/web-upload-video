@@ -1,9 +1,10 @@
 // Module rời: Trình tự chỉnh Banner CTA kêu gọi + Ngón tay click động (Safe Zone 9:16)
-// Đồng bộ trực tiếp với popup Lên lịch FB Reels & tab Tải lên qua localStorage ('cloudvideo_fb_cta_settings_v1').
+// Đồng bộ trực tiếp với popup Lên lịch FB Reels & tab Tải lên theo từng thư mục qua localStorage ('cloudvideo_fb_cta_by_folder_v1').
 (function () {
   'use strict';
 
   const CTA_PREF_KEY = 'cloudvideo_fb_cta_settings_v1';
+  const CTA_FOLDER_PREF_KEY = 'cloudvideo_fb_cta_by_folder_v1';
   const DEFAULT_HAND_ID = '1798231067826_uhwfv7';
   const DEFAULT_TEXT = 'Đừng vội lướt qua! Xem link dưới bình luận nha!';
 
@@ -22,77 +23,96 @@
 
   let modalEl = null;
   let triggerBtnEl = null;
-  let currentPreviewVideo = null; // { id, url, thumb, name }
+  let currentPreviewVideo = null; // { id, url, thumb, name, folderId, folderName }
+  let activeFolderId = 'all';
+  let activeFolderName = '';
   let videoObserver = null;
 
-  function loadSettings() {
+  function resolveCurrentRouteFolder() {
     try {
-      const p = JSON.parse(localStorage.getItem(CTA_PREF_KEY) || '{}');
-      const posY = Number.isFinite(Number(p.posY)) ? Number(p.posY) : 315;
-      const handX = Number.isFinite(Number(p.handX)) ? Number(p.handX) : 165;
-      const handOffsetY = Number.isFinite(Number(p.handOffsetY))
-        ? Number(p.handOffsetY)
-        : (Number.isFinite(Number(p.handY)) ? Number(p.handY) - posY : 60);
-      const handWidth = Number.isFinite(Number(p.handWidth)) ? Number(p.handWidth) : 105;
-      const handAngle = Number.isFinite(Number(p.handAngle)) ? Math.max(-180, Math.min(180, Math.round(Number(p.handAngle)))) : 0;
-      const handFlipX = Boolean(p.handFlipX);
-      return {
-        enabled: Boolean(p.enabled),
-        text: typeof p.text === 'string' && p.text.trim() ? p.text : DEFAULT_TEXT,
-        bgColor: /^[0-9a-f]{6}$/i.test(String(p.bgColor || '').replace(/^#/, '')) ? String(p.bgColor).replace(/^#/, '').toLowerCase() : 'ea580c',
-        showHand: p.showHand !== false,
-        handPublicId: String(p.handPublicId || DEFAULT_HAND_ID).trim() || DEFAULT_HAND_ID,
-        preset: PRESETS[p.preset] ? p.preset : 'custom',
-        posY,
-        handX,
-        handOffsetY,
-        handWidth,
-        handAngle,
-        handFlipX
-      };
+      const f = window.CloudVideoRoute?.read?.().folder;
+      return f && f !== 'all' ? String(f).trim() : 'all';
     } catch {
-      return {
-        enabled: false,
-        text: DEFAULT_TEXT,
-        bgColor: 'ea580c',
-        showHand: true,
-        handPublicId: DEFAULT_HAND_ID,
-        preset: 'edge',
-        posY: 315,
-        handX: 165,
-        handOffsetY: 60,
-        handWidth: 105,
-        handAngle: 0,
-        handFlipX: false
-      };
+      return 'all';
     }
   }
 
-  function saveSettings(s) {
-    const payload = {
-      ...s,
-      handY: Math.round(Number(s.posY) + Number(s.handOffsetY))
+  function normalizeSettings(raw, fallback) {
+    const p = raw && typeof raw === 'object' ? raw : {};
+    const fb = fallback && typeof fallback === 'object' ? fallback : {};
+    const posY = Number.isFinite(Number(p.posY)) ? Math.round(Number(p.posY)) : (Number.isFinite(Number(fb.posY)) ? Math.round(Number(fb.posY)) : 315);
+    const handX = Number.isFinite(Number(p.handX)) ? Math.round(Number(p.handX)) : (Number.isFinite(Number(fb.handX)) ? Math.round(Number(fb.handX)) : 165);
+    const handOffsetY = Number.isFinite(Number(p.handOffsetY))
+      ? Math.round(Number(p.handOffsetY))
+      : (Number.isFinite(Number(p.handY))
+        ? Math.round(Number(p.handY)) - posY
+        : (Number.isFinite(Number(fb.handOffsetY)) ? Math.round(Number(fb.handOffsetY)) : 60));
+    const handWidth = Number.isFinite(Number(p.handWidth)) ? Math.round(Number(p.handWidth)) : (Number.isFinite(Number(fb.handWidth)) ? Math.round(Number(fb.handWidth)) : 105);
+    const handAngle = Number.isFinite(Number(p.handAngle))
+      ? Math.max(-180, Math.min(180, Math.round(Number(p.handAngle))))
+      : (Number.isFinite(Number(fb.handAngle)) ? Math.max(-180, Math.min(180, Math.round(Number(fb.handAngle)))) : 0);
+    const handFlipX = typeof p.handFlipX === 'boolean' ? p.handFlipX : Boolean(fb.handFlipX);
+    const rawColor = String(p.bgColor || fb.bgColor || 'ea580c').replace(/^#/, '').toLowerCase();
+    const bgColor = /^[0-9a-f]{6}$/.test(rawColor) ? rawColor : 'ea580c';
+    const rawText = typeof p.text === 'string' ? p.text.replace(/\s+/g, ' ').trim() : '';
+    return {
+      enabled: Boolean(p.enabled),
+      text: rawText || DEFAULT_TEXT,
+      bgColor,
+      showHand: typeof p.showHand === 'boolean' ? p.showHand : (fb.showHand !== false),
+      handPublicId: String(p.handPublicId || fb.handPublicId || DEFAULT_HAND_ID).trim() || DEFAULT_HAND_ID,
+      preset: PRESETS[p.preset] ? p.preset : (p.preset === 'custom' ? 'custom' : (PRESETS[fb.preset] ? fb.preset : 'edge')),
+      posY,
+      handX,
+      handOffsetY,
+      handWidth,
+      handAngle,
+      handFlipX
     };
-    try { localStorage.setItem(CTA_PREF_KEY, JSON.stringify(payload)); } catch {}
-    syncOtherWidgets(payload);
-    return payload;
   }
 
-  function syncOtherWidgets(s) {
-    // Đồng bộ nhanh sang popup Lên lịch / tab Tải lên nếu đang mở sẵn trên DOM
-    ['fbSched', 'upFb'].forEach(prefix => {
-      const t = document.getElementById(`${prefix}CtaToggle`);
-      const b = document.getElementById(`${prefix}CtaBody`);
-      const tx = document.getElementById(`${prefix}CtaText`);
-      const sh = document.getElementById(`${prefix}CtaShowHand`);
-      const pr = document.getElementById(`${prefix}CtaPreset`);
-      if (t) t.checked = Boolean(s.enabled);
-      if (b) b.classList.toggle('hidden', !s.enabled);
-      if (tx && document.activeElement !== tx) tx.value = s.text;
-      if (sh) sh.checked = Boolean(s.showHand);
-      if (pr && PRESETS[s.preset]) pr.value = s.preset;
-    });
-    updateTriggerDot(Boolean(s.enabled));
+  function readFolderMap() {
+    try {
+      const raw = localStorage.getItem(CTA_FOLDER_PREF_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function loadSettings(folderId) {
+    let globalObj = {};
+    try { globalObj = JSON.parse(localStorage.getItem(CTA_PREF_KEY) || '{}'); } catch {}
+    const globalNorm = normalizeSettings(globalObj);
+    const fid = folderId && folderId !== 'all' ? String(folderId).trim() : '';
+    if (!fid) return globalNorm;
+    const map = readFolderMap();
+    if (Object.prototype.hasOwnProperty.call(map, fid)) {
+      return normalizeSettings(map[fid], globalNorm);
+    }
+    return { ...globalNorm, enabled: false, text: DEFAULT_TEXT };
+  }
+
+  function saveSettings(s, folderId) {
+    const clean = normalizeSettings(s);
+    const payload = {
+      ...clean,
+      handY: Math.round(Number(clean.posY) + Number(clean.handOffsetY))
+    };
+    const fid = folderId && folderId !== 'all' ? String(folderId).trim() : '';
+    try {
+      if (fid) {
+        const map = readFolderMap();
+        map[fid] = payload;
+        localStorage.setItem(CTA_FOLDER_PREF_KEY, JSON.stringify(map));
+      } else {
+        localStorage.setItem(CTA_PREF_KEY, JSON.stringify(payload));
+      }
+    } catch {}
+    window.dispatchEvent(new CustomEvent('cloudvideo:cta-updated', { detail: { folderId: fid || 'all', settings: payload } }));
+    updateTriggerDot(Boolean(loadSettings(resolveCurrentRouteFolder()).enabled));
+    return payload;
   }
 
   function updateTriggerDot(active) {
@@ -169,8 +189,11 @@
               </svg>
             </div>
             <div>
-              <h3 class="text-sm font-bold text-slate-800">Tự chỉnh Banner CTA &amp; Ngón tay động</h3>
-              <p class="text-[11px] text-slate-500">Kéo chỉnh vị trí xem trước trực tiếp — tự đồng bộ với Lên lịch FB &amp; Tải lên</p>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <h3 class="text-sm font-bold text-slate-800">Tự chỉnh Banner CTA &amp; Ngón tay động</h3>
+                <span id="ctaStFolderBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 border border-orange-200">Mặc định chung</span>
+              </div>
+              <p class="text-[11px] text-slate-500">Cài đặt lưu riêng theo từng thư mục — xem trước ở đây miễn phí, không tốn credit Cloudinary</p>
             </div>
           </div>
           <button type="button" id="ctaStudioCloseBtn" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white/80 transition" aria-label="Đóng">
@@ -347,7 +370,17 @@
     document.body.appendChild(wrap);
     modalEl = wrap;
 
-    let draft = loadSettings();
+    let draft = loadSettings(activeFolderId);
+
+    const refreshFolderBadge = () => {
+      const badge = wrap.querySelector('#ctaStFolderBadge');
+      if (!badge) return;
+      if (activeFolderId && activeFolderId !== 'all') {
+        badge.textContent = `Thư mục: ${activeFolderName || activeFolderId}`;
+      } else {
+        badge.textContent = 'Mặc định chung';
+      }
+    };
 
     const refreshColorRings = () => {
       wrap.querySelectorAll('.cta-st-color').forEach(b => {
@@ -438,7 +471,7 @@
 
     wrap.querySelector('#ctaStSaveBtn').addEventListener('click', () => {
       draft.handPublicId = wrap.querySelector('#ctaStHandId').value.trim() || DEFAULT_HAND_ID;
-      saveSettings(draft);
+      saveSettings(draft, activeFolderId);
       const hint = wrap.querySelector('#ctaStSavedHint');
       hint.classList.remove('opacity-0');
       setTimeout(() => hint.classList.add('opacity-0'), 1800);
@@ -516,7 +549,8 @@
     wrap._applyPreviewVideo = applyPreviewVideo;
     wrap._refreshPreview = () => updatePreview(draft);
     wrap._reloadDraft = () => {
-      draft = loadSettings();
+      draft = loadSettings(activeFolderId);
+      refreshFolderBadge();
       syncInputsFromDraft();
     };
 
@@ -525,6 +559,16 @@
 
   function open(videoInfo) {
     ensureModal();
+    const routeFolder = resolveCurrentRouteFolder();
+    const incomingFolder = videoInfo && videoInfo.folderId ? String(videoInfo.folderId).trim() : '';
+    activeFolderId = incomingFolder || routeFolder || 'all';
+    if (videoInfo && videoInfo.folderName) {
+      activeFolderName = String(videoInfo.folderName).trim();
+    } else if (activeFolderId !== 'all' && activeFolderId === routeFolder) {
+      activeFolderName = (document.getElementById('activeFolderName')?.textContent || '').trim();
+    } else {
+      activeFolderName = '';
+    }
     if (typeof modalEl._reloadDraft === 'function') modalEl._reloadDraft();
     if (typeof modalEl._applyPreviewVideo === 'function') {
       if (videoInfo && videoInfo.url) {
@@ -567,7 +611,7 @@
         <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"></path>
       </svg>
       <span class="hidden md:inline">Banner CTA</span>
-      <span class="cta-active-dot ${loadSettings().enabled ? '' : 'hidden'} absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-orange-500 border-2 border-white"></span>
+      <span class="cta-active-dot ${loadSettings(resolveCurrentRouteFolder()).enabled ? '' : 'hidden'} absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-orange-500 border-2 border-white"></span>
     `;
     btn.addEventListener('click', () => open());
     syncBtn.parentNode.insertBefore(btn, syncBtn);
@@ -599,7 +643,9 @@
         const thumb = cardBox.getAttribute('data-video-thumb') || cardBox.querySelector('img')?.getAttribute('src') || '';
         const name = cardBox.getAttribute('data-video-name') || cardBox.querySelector('[title]')?.getAttribute('title') || 'Video';
         const id = cardBox.getAttribute('data-video-id') || schedBtn.getAttribute('data-fb-schedule-id') || '';
-        open({ id, url, thumb, name });
+        const folderId = cardBox.getAttribute('data-folder-id') || '';
+        const folderName = cardBox.getAttribute('data-folder-name') || '';
+        open({ id, url, thumb, name, folderId, folderName });
       });
       schedBtn.parentNode.insertBefore(btn, schedBtn.nextSibling);
     });
@@ -613,9 +659,15 @@
     videoObserver.observe(grid, { childList: true, subtree: true });
   }
 
+  function refreshTriggerDot(folderId) {
+    const fid = folderId || resolveCurrentRouteFolder();
+    updateTriggerDot(Boolean(loadSettings(fid).enabled));
+  }
+
   window.addEventListener('DOMContentLoaded', () => {
     injectHeaderButton();
     observeVideoGrid();
+    window.addEventListener('cloudvideo:cta-updated', () => refreshTriggerDot());
   });
-  window.CloudVideoCtaStudio = { open, close, loadSettings, saveSettings };
+  window.CloudVideoCtaStudio = { open, close, loadSettings, saveSettings, refreshTriggerDot };
 })();

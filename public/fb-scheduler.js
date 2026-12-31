@@ -16,6 +16,7 @@
   const LINK_PREF_KEY = 'cloudvideo_fb_link_v1';
   const FOLDER_LINK_PREF_KEY = 'cloudvideo_fb_link_by_folder_v1';
   const CTA_PREF_KEY = 'cloudvideo_fb_cta_settings_v1';
+  const CTA_FOLDER_PREF_KEY = 'cloudvideo_fb_cta_by_folder_v1';
   const DEFAULT_CTA_TEXT = 'Đừng vội lướt qua! Xem link dưới bình luận nha!';
   const DEFAULT_CTA_HAND_ID = '1798231067826_uhwfv7';
   const CTA_POS_PRESETS = {
@@ -23,58 +24,84 @@
     low: { label: 'Thấp hơn 1 chút', posY: 380, handX: 165, handOffsetY: 60 },
     mid: { label: 'Lên cao nhẹ', posY: 255, handX: 165, handOffsetY: 60 }
   };
-  function readCtaPrefs() {
+  function normalizeCtaObj(raw, fallback) {
+    const p = raw && typeof raw === 'object' ? raw : {};
+    const fb = fallback && typeof fallback === 'object' ? fallback : {};
+    const preset = CTA_POS_PRESETS[p.preset]
+      ? p.preset
+      : (p.preset === 'custom' ? 'custom' : (CTA_POS_PRESETS[fb.preset] ? fb.preset : (fb.preset === 'custom' ? 'custom' : 'edge')));
+    const base = CTA_POS_PRESETS[preset] || CTA_POS_PRESETS.edge;
+    const posY = Number.isFinite(Number(p.posY)) ? Math.round(Number(p.posY)) : (Number.isFinite(Number(fb.posY)) ? Math.round(Number(fb.posY)) : base.posY);
+    const handX = Number.isFinite(Number(p.handX)) ? Math.round(Number(p.handX)) : (Number.isFinite(Number(fb.handX)) ? Math.round(Number(fb.handX)) : base.handX);
+    const handOffsetY = Number.isFinite(Number(p.handOffsetY))
+      ? Math.round(Number(p.handOffsetY))
+      : (Number.isFinite(Number(p.handY))
+        ? Math.round(Number(p.handY)) - posY
+        : (Number.isFinite(Number(fb.handOffsetY)) ? Math.round(Number(fb.handOffsetY)) : base.handOffsetY));
+    const handWidth = Number.isFinite(Number(p.handWidth)) ? Math.round(Number(p.handWidth)) : (Number.isFinite(Number(fb.handWidth)) ? Math.round(Number(fb.handWidth)) : 105);
+    const handAngle = Number.isFinite(Number(p.handAngle))
+      ? Math.max(-180, Math.min(180, Math.round(Number(p.handAngle))))
+      : (Number.isFinite(Number(fb.handAngle)) ? Math.max(-180, Math.min(180, Math.round(Number(fb.handAngle)))) : 0);
+    const handFlipX = typeof p.handFlipX === 'boolean' ? p.handFlipX : Boolean(fb.handFlipX);
+    const handPublicId = String(p.handPublicId || fb.handPublicId || DEFAULT_CTA_HAND_ID).trim() || DEFAULT_CTA_HAND_ID;
+    const rawColor = String(p.bgColor || fb.bgColor || 'ea580c').replace(/^#/, '').toLowerCase();
+    const bgColor = /^[0-9a-f]{6}$/.test(rawColor) ? rawColor : 'ea580c';
+    const rawText = typeof p.text === 'string' ? p.text.replace(/\s+/g, ' ').trim() : '';
+    return {
+      enabled: Boolean(p.enabled),
+      text: rawText || DEFAULT_CTA_TEXT,
+      bgColor,
+      showHand: typeof p.showHand === 'boolean' ? p.showHand : (fb.showHand !== false),
+      preset,
+      posY,
+      handX,
+      handOffsetY,
+      handY: posY + handOffsetY,
+      handWidth,
+      handAngle,
+      handFlipX,
+      handPublicId
+    };
+  }
+  function readFolderCtaMap() {
     try {
-      const p = JSON.parse(localStorage.getItem(CTA_PREF_KEY) || '{}');
-      const preset = CTA_POS_PRESETS[p.preset] ? p.preset : (p.preset === 'custom' ? 'custom' : 'edge');
-      const base = CTA_POS_PRESETS[preset] || CTA_POS_PRESETS.edge;
-      const posY = Number.isFinite(Number(p.posY)) ? Math.round(Number(p.posY)) : base.posY;
-      const handX = Number.isFinite(Number(p.handX)) ? Math.round(Number(p.handX)) : base.handX;
-      const handOffsetY = Number.isFinite(Number(p.handOffsetY))
-        ? Math.round(Number(p.handOffsetY))
-        : (Number.isFinite(Number(p.handY)) ? Math.round(Number(p.handY)) - posY : base.handOffsetY);
-      const handWidth = Number.isFinite(Number(p.handWidth)) ? Math.round(Number(p.handWidth)) : 105;
-      const handAngle = Number.isFinite(Number(p.handAngle)) ? Math.max(-180, Math.min(180, Math.round(Number(p.handAngle)))) : 0;
-      const handFlipX = Boolean(p.handFlipX);
-      const handPublicId = String(p.handPublicId || DEFAULT_CTA_HAND_ID).trim() || DEFAULT_CTA_HAND_ID;
-      return {
-        enabled: Boolean(p.enabled),
-        text: typeof p.text === 'string' && p.text.trim() ? p.text : DEFAULT_CTA_TEXT,
-        bgColor: /^[0-9a-f]{6}$/i.test(String(p.bgColor || '').replace(/^#/, '')) ? String(p.bgColor).replace(/^#/, '').toLowerCase() : 'ea580c',
-        showHand: p.showHand !== false,
-        preset,
-        posY,
-        handX,
-        handOffsetY,
-        handY: posY + handOffsetY,
-        handWidth,
-        handAngle,
-        handFlipX,
-        handPublicId
-      };
+      const raw = localStorage.getItem(CTA_FOLDER_PREF_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
     } catch {
-      return {
-        enabled: false,
-        text: DEFAULT_CTA_TEXT,
-        bgColor: 'ea580c',
-        showHand: true,
-        preset: 'edge',
-        posY: 315,
-        handX: 165,
-        handOffsetY: 60,
-        handY: 375,
-        handWidth: 105,
-        handAngle: 0,
-        handFlipX: false,
-        handPublicId: DEFAULT_CTA_HAND_ID
-      };
+      return {};
     }
   }
-  function saveCtaPrefs(obj) {
-    try { localStorage.setItem(CTA_PREF_KEY, JSON.stringify(obj)); } catch {}
+  function readCtaPrefs(folderId) {
+    let globalObj = {};
+    try { globalObj = JSON.parse(localStorage.getItem(CTA_PREF_KEY) || '{}'); } catch {}
+    const globalNorm = normalizeCtaObj(globalObj);
+    const fid = folderId && folderId !== 'all' ? String(folderId).trim() : '';
+    if (!fid) return globalNorm;
+    const map = readFolderCtaMap();
+    if (Object.prototype.hasOwnProperty.call(map, fid)) {
+      return normalizeCtaObj(map[fid], globalNorm);
+    }
+    // Folder chưa cấu hình riêng: kế thừa vị trí/màu/GIF mặc định nhưng TẮT sẵn để không dính chữ folder khác & tránh render thừa
+    return { ...globalNorm, enabled: false, text: DEFAULT_CTA_TEXT };
   }
-  function buildCtaBlockHtml(prefix) {
-    const p = readCtaPrefs();
+  function saveCtaPrefs(obj, folderId) {
+    const clean = normalizeCtaObj(obj);
+    const fid = folderId && folderId !== 'all' ? String(folderId).trim() : '';
+    try {
+      if (fid) {
+        const map = readFolderCtaMap();
+        map[fid] = clean;
+        localStorage.setItem(CTA_FOLDER_PREF_KEY, JSON.stringify(map));
+      } else {
+        localStorage.setItem(CTA_PREF_KEY, JSON.stringify(clean));
+      }
+    } catch {}
+    window.dispatchEvent(new CustomEvent('cloudvideo:cta-updated', { detail: { folderId: fid || 'all', settings: clean } }));
+    return clean;
+  }
+  function buildCtaBlockHtml(prefix, folderId) {
+    const p = readCtaPrefs(folderId);
     return `
       <div class="rounded-xl bg-orange-50/50 border border-orange-200/80 p-3 space-y-2">
         <div class="flex items-center justify-between gap-2">
@@ -90,7 +117,7 @@
             id="${prefix}CtaText"
             value="${escapeHtml(p.text)}"
             class="w-full rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-200 focus:border-orange-400"
-            placeholder="Nhập câu kêu gọi click..."
+            placeholder="Nhập câu kêu gọi riêng cho thư mục này..."
           />
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-1.5">
@@ -108,11 +135,44 @@
             <input type="checkbox" id="${prefix}CtaShowHand" ${p.showHand ? 'checked' : ''} class="accent-orange-600" />
             <span>Hiện ngón tay click động bên dưới thanh cam</span>
           </label>
+          <p class="text-[10px] text-orange-700/75">Tự lưu riêng theo từng thư mục — giữ cố định câu chữ để tiết kiệm credit Cloudinary.</p>
         </div>
       </div>
     `;
   }
-  function bindCtaBlock(root, prefix) {
+  function syncCtaBlock(root, prefix, folderId) {
+    if (!root) return;
+    const fid = folderId && folderId !== 'all' ? String(folderId).trim() : 'chung';
+    const p = readCtaPrefs(fid);
+    root._ctaFolderId = fid;
+    root._ctaColor = p.bgColor;
+    const toggle = root.querySelector(`#${prefix}CtaToggle`);
+    const body = root.querySelector(`#${prefix}CtaBody`);
+    const textEl = root.querySelector(`#${prefix}CtaText`);
+    const presetEl = root.querySelector(`#${prefix}CtaPreset`);
+    const handEl = root.querySelector(`#${prefix}CtaShowHand`);
+    if (toggle) toggle.checked = Boolean(p.enabled);
+    if (body) body.classList.toggle('hidden', !p.enabled);
+    if (textEl && document.activeElement !== textEl) textEl.value = p.text;
+    if (handEl) handEl.checked = Boolean(p.showHand);
+    if (presetEl) {
+      let customOpt = presetEl.querySelector('option[value="custom"]');
+      if (p.preset === 'custom' && !customOpt) {
+        customOpt = document.createElement('option');
+        customOpt.value = 'custom';
+        customOpt.textContent = 'Tùy chỉnh (Banner CTA)';
+        presetEl.appendChild(customOpt);
+      } else if (p.preset !== 'custom' && customOpt) {
+        customOpt.remove();
+      }
+      presetEl.value = p.preset;
+    }
+    root.querySelectorAll(`.${prefix}-cta-color`).forEach(b => {
+      const active = (b.getAttribute('data-cta-color') || '') === p.bgColor;
+      b.className = `${prefix}-cta-color w-5 h-5 rounded-full border-2 ${active ? 'border-slate-900 scale-110' : 'border-white'} shadow-xs transition`;
+    });
+  }
+  function bindCtaBlock(root, prefix, getFolderId) {
     const toggle = root.querySelector(`#${prefix}CtaToggle`);
     const body = root.querySelector(`#${prefix}CtaBody`);
     const textEl = root.querySelector(`#${prefix}CtaText`);
@@ -120,9 +180,12 @@
     const handEl = root.querySelector(`#${prefix}CtaShowHand`);
     const openStudioBtn = root.querySelector(`#${prefix}CtaOpenStudio`);
     if (!toggle || !body) return;
-    let curColor = readCtaPrefs().bgColor;
+    const resolveFid = () => (typeof getFolderId === 'function' ? getFolderId() : root._ctaFolderId) || 'chung';
+    root._ctaFolderId = resolveFid();
+    root._ctaColor = readCtaPrefs(root._ctaFolderId).bgColor;
     const persist = (overridePresetPos) => {
-      const prev = readCtaPrefs();
+      const fid = resolveFid();
+      const prev = readCtaPrefs(fid);
       const selectedPreset = presetEl?.value || prev.preset || 'edge';
       const nextPos = overridePresetPos && CTA_POS_PRESETS[selectedPreset]
         ? {
@@ -143,10 +206,10 @@
         ...prev,
         ...nextPos,
         enabled: toggle.checked,
-        text: (textEl?.value || '').trim() || DEFAULT_CTA_TEXT,
-        bgColor: curColor,
+        text: (textEl?.value || '').replace(/\s+/g, ' ').trim() || DEFAULT_CTA_TEXT,
+        bgColor: root._ctaColor || prev.bgColor || 'ea580c',
         showHand: Boolean(handEl?.checked)
-      });
+      }, fid);
     };
     toggle.addEventListener('change', () => { body.classList.toggle('hidden', !toggle.checked); persist(false); });
     textEl?.addEventListener('input', () => persist(false));
@@ -154,40 +217,51 @@
     handEl?.addEventListener('change', () => persist(false));
     openStudioBtn?.addEventListener('click', () => {
       if (window.CloudVideoCtaStudio && typeof window.CloudVideoCtaStudio.open === 'function') {
-        window.CloudVideoCtaStudio.open();
+        const fid = resolveFid();
+        const extra = prefix === 'fbSched' && activeVideo
+          ? { id: activeVideo.id, url: activeVideo.url, thumb: activeVideo.thumbnailUrl || '', name: activeVideo.fileName || '' }
+          : {};
+        window.CloudVideoCtaStudio.open({ ...extra, folderId: fid });
       }
     });
     root.querySelectorAll(`.${prefix}-cta-color`).forEach(btn => {
       btn.addEventListener('click', () => {
-        curColor = btn.getAttribute('data-cta-color') || 'ea580c';
+        root._ctaColor = btn.getAttribute('data-cta-color') || 'ea580c';
         root.querySelectorAll(`.${prefix}-cta-color`).forEach(b => {
           b.className = `${prefix}-cta-color w-5 h-5 rounded-full border-2 ${b === btn ? 'border-slate-900 scale-110' : 'border-white'} shadow-xs transition`;
         });
         persist(false);
       });
     });
+    window.addEventListener('cloudvideo:cta-updated', e => {
+      const updatedFid = e?.detail?.folderId;
+      const curFid = resolveFid();
+      if (!updatedFid || updatedFid === curFid || updatedFid === 'all') {
+        syncCtaBlock(root, prefix, curFid);
+      }
+    });
   }
-  function readCtaPayloadFrom(root, prefix) {
+  function readCtaPayloadFrom(root, prefix, folderId) {
     const toggle = root?.querySelector(`#${prefix}CtaToggle`);
     if (!toggle || !toggle.checked) return null;
-    const p = readCtaPrefs();
+    const p = readCtaPrefs(folderId || root?._ctaFolderId);
     const presetKey = root.querySelector(`#${prefix}CtaPreset`)?.value || p.preset || 'edge';
     const presetPos = CTA_POS_PRESETS[presetKey];
     const useCustom = presetKey === 'custom' || presetKey === p.preset;
-    const posY = useCustom ? p.posY : (presetPos ? presetPos.posY : p.posY);
-    const handX = useCustom ? p.handX : (presetPos ? presetPos.handX : p.handX);
-    const handOffsetY = useCustom ? p.handOffsetY : (presetPos ? presetPos.handOffsetY : p.handOffsetY);
+    const posY = Math.round(useCustom ? p.posY : (presetPos ? presetPos.posY : p.posY));
+    const handX = Math.round(useCustom ? p.handX : (presetPos ? presetPos.handX : p.handX));
+    const handOffsetY = Math.round(useCustom ? p.handOffsetY : (presetPos ? presetPos.handOffsetY : p.handOffsetY));
     return {
       enabled: true,
-      text: (root.querySelector(`#${prefix}CtaText`)?.value || p.text || '').trim(),
-      bgColor: p.bgColor || 'ea580c',
+      text: (root.querySelector(`#${prefix}CtaText`)?.value || p.text || '').replace(/\s+/g, ' ').trim(),
+      bgColor: String(p.bgColor || 'ea580c').toLowerCase(),
       showHand: Boolean(root.querySelector(`#${prefix}CtaShowHand`)?.checked),
       handPublicId: p.handPublicId || DEFAULT_CTA_HAND_ID,
       posY,
       handX,
       handY: posY + handOffsetY,
-      handWidth: p.handWidth || 105,
-      handAngle: p.handAngle || 0,
+      handWidth: Math.round(p.handWidth || 105),
+      handAngle: Math.round(p.handAngle || 0),
       handFlipX: Boolean(p.handFlipX)
     };
   }
@@ -755,7 +829,7 @@
       refreshModalPreview();
       lnkEl.focus();
     });
-    bindCtaBlock(wrap, 'fbSched');
+    bindCtaBlock(wrap, 'fbSched', () => activeVideo?.folderId || 'chung');
     wrap.querySelector('#fbSchedForm').addEventListener('submit', handleModalSubmit);
 
     return wrap;
@@ -829,7 +903,7 @@
           cloudinaryUrl: activeVideo.url,
           description,
           firstComment,
-          cta: readCtaPayloadFrom(modalEl, 'fbSched'),
+          cta: readCtaPayloadFrom(modalEl, 'fbSched', activeVideo?.folderId || 'chung'),
           scheduledUnixTime: unix,
           ratio,
           title: activeVideo.title || '',
@@ -873,6 +947,7 @@
     const lnkEl = modalEl.querySelector('#fbSchedLink');
     if (cmtEl) cmtEl.value = readSpintaxTemplate(folderId);
     if (lnkEl) lnkEl.value = readSavedLink(folderId);
+    syncCtaBlock(modalEl, 'fbSched', folderId);
     updateCommentPreview(
       cmtEl,
       lnkEl,
@@ -1149,12 +1224,13 @@
 
     card.querySelector('#upFbDate').addEventListener('input', () => updateUploadTimeHint(''));
     card.querySelector('#upFbTime').addEventListener('input', () => updateUploadTimeHint(''));
-    bindCtaBlock(card, 'upFb');
+    bindCtaBlock(card, 'upFb', () => uploadGetFolderId() || 'chung');
     card.querySelector('#upFbDeleteAfter').addEventListener('change', syncUploadButtonState);
 
     const initialFolderId = uploadGetFolderId() || 'chung';
     if (upCmt) upCmt.value = readSpintaxTemplate(initialFolderId);
     if (upLnk) upLnk.value = readSavedLink(initialFolderId);
+    syncCtaBlock(card, 'upFb', initialFolderId);
     refreshUploadPreview();
 
     upCmt.addEventListener('input', refreshUploadPreview);
@@ -1204,6 +1280,7 @@
     const upLnk = uploadCardEl.querySelector('#upFbLink');
     if (upCmt) upCmt.value = readSpintaxTemplate(fid);
     if (upLnk) upLnk.value = readSavedLink(fid);
+    syncCtaBlock(uploadCardEl, 'upFb', fid);
     updateCommentPreview(
       upCmt,
       upLnk,
@@ -1250,7 +1327,7 @@
     }
 
     saveFolderPagePref(folderId || uploadGetFolderId() || 'chung', pageIds);
-    const cta = readCtaPayloadFrom(uploadCardEl, 'upFb');
+    const cta = readCtaPayloadFrom(uploadCardEl, 'upFb', folderId || uploadGetFolderId() || 'chung');
     return { ok: true, enabled: true, pageIds, scheduledUnixTime: unix, ratio, deleteFromCloudinaryAfter, firstComment, cta };
   }
 
