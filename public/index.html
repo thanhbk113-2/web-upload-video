@@ -1177,6 +1177,7 @@
         }
         let pendingConfirmAction = null;
         let activePlayingVideoId = null;
+        let pendingAutoplayVideoId = null;
         let copiedVideoId = null;
         let copyResetTimer = null;
         let toastTimer = null;
@@ -1790,6 +1791,8 @@
               const folder = folders.find((f) => f.id === v.folderId);
               const isPlaying =
                 activeTab === "saved" && activePlayingVideoId === v.id;
+              const autoplayAttr =
+                isPlaying && pendingAutoplayVideoId === v.id ? " autoplay" : "";
               const isCopied = copiedVideoId === v.id;
 
               const vRatio =
@@ -1815,11 +1818,11 @@
               const playerInner =
                 isPlaying && v.url
                   ? vRatio === "original"
-                    ? `<video controls autoplay preload="metadata" src="${escapeHtml(v.url)}" class="w-full h-full object-contain bg-black"></video>`
+                    ? `<video controls${autoplayAttr} preload="metadata" src="${escapeHtml(v.url)}" class="w-full h-full object-contain bg-black"></video>`
                     : `<div class="absolute inset-0 flex items-center justify-center overflow-hidden bg-black">
                          <div class="relative ${ratioFrameClass} overflow-hidden shadow-lg bg-black">
                            ${previewThumbUrl ? `<img src="${escapeHtml(previewThumbUrl)}" alt="" class="absolute inset-0 w-full h-full object-cover blur-lg brightness-75 scale-125 pointer-events-none" />` : ""}
-                           <video controls autoplay preload="metadata" src="${escapeHtml(v.url)}" class="relative w-full h-full object-contain"></video>
+                           <video controls${autoplayAttr} preload="metadata" src="${escapeHtml(v.url)}" class="relative w-full h-full object-contain"></video>
                          </div>
                        </div>`
                   : `
@@ -1918,10 +1921,12 @@
           `;
             })
             .join("");
+          pendingAutoplayVideoId = null;
 
           grid.querySelectorAll(".play-trigger").forEach((btn) => {
             btn.addEventListener("click", () => {
               activePlayingVideoId = btn.getAttribute("data-play-id");
+              pendingAutoplayVideoId = activePlayingVideoId;
               renderVideoGrid();
               if (window.lucide) lucide.createIcons({ nodes: [grid] });
             });
